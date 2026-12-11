@@ -18,6 +18,7 @@ npm run db:migrate   # 建库建表
 npm run db:migrate   # 再次执行会跳过已存在表
 mysql -u root -proot < database/migrations/002_security.sql   # 安全加固迁移
 mysql -u root -proot < database/migrations/003_closure.sql    # 监护人确认/评价迁移
+mysql -u root -proot < database/migrations/004_operations.sql  # 通知模板/黑名单/开放接口迁移
 npm run db:seed      # 种子数据（两所学校、人员、区域、码物料）
 npm run dev:server   # API http://localhost:3000
 npm run dev:admin    # 管理后台 http://localhost:5173
@@ -43,7 +44,7 @@ REDIS_ENABLED=true REDIS_URL=redis://127.0.0.1:6379 npm run dev:server
 
 平台管理员：`admin` / `VisitorLink@2026!`（管理后台→租户管理→平台账号登录）
 
-> 生产环境必须设置 `JWT_SECRET` 与 `PLATFORM_ADMIN_PASSWORD`，否则服务拒绝启动。
+> 生产环境必须设置 `JWT_SECRET` 与 `PLATFORM_ADMIN_PASSWORD`，否则服务拒绝启动。渠道凭据在管理后台「渠道对接」按租户配置，未配置时自动使用桩模式；配置钉钉需 `appKey/appSecret`，配置企微需 `corpId/appSecret`，审批待办另需流程编码/模板 ID。开放接口密钥在「开放接口」创建，明文仅创建或重置时显示一次。
 
 ## 核心流程
 
@@ -59,9 +60,10 @@ REDIS_ENABLED=true REDIS_URL=redis://127.0.0.1:6379 npm run dev:server
 ```bash
 node scripts/smoke.js             # 功能冒烟（21 项）
 node scripts/security-test.js     # 安全回归（22 项，覆盖匿名建租户/伪造JWT/无密码登录/伪造回调/越权等）
+node scripts/operations-test.js   # 第三阶段运营/开放接口回归
 ```
 
-覆盖：登录、租户隔离、专属码生成与解析、审批、双通道核验、未成年人监护人协助与确认、特殊申请升级、扫码计数、签离评价、码物料、看板。
+覆盖：登录、租户隔离、专属码生成与解析、审批、双通道核验、未成年人监护人协助与确认、特殊申请升级、扫码计数、签离评价、码物料、看板、黑名单、通知模板、渠道连通性、开放接口签名与防重放、操作审计。
 
 ## 目录
 
@@ -69,17 +71,21 @@ node scripts/security-test.js     # 安全回归（22 项，覆盖匿名建租�
 database/migrations/001_init.sql   MySQL 8.4 建表
 database/migrations/002_security.sql 安全加固迁移
 database/migrations/003_closure.sql  监护人确认/评价迁移
+database/migrations/004_operations.sql 第三阶段运营迁移
 database/seed.sql                  种子数据
 packages/server                    NestJS 后端
 packages/admin                     Vue3 + Element Plus 管理平台
 packages/h5                        Vue3 H5 快速验证版（访客/邀约/管理 + 独立核验终端）
 packages/miniprogram               微信小程序（三端，后续正式审核发布）
 scripts/smoke.js                   冒烟测试
+scripts/security-test.js           安全回归
+scripts/operations-test.js         第三阶段运营回归
 ```
 
 ## 说明
 
 - 共享库 + `tenant_id` 行级隔离：`db.query/execute` 强制要求 SQL 含 `:tenantId`，由 TenantContext 自动注入，前端传参不可覆盖；平台级操作走独立的 `platformQuery`。
 - 凭证存储通过 `PassStore` 抽象切换 Redis / MySQL，两种模式核验行为一致。
-- 渠道网关 `ChannelGateway` 已抽象钉钉 / 企微 / 小程序，未配置真实凭据时使用可识别的 Stub 适配器，便于本地跑通。
+- 渠道网关 `ChannelGateway` 已抽象钉钉 / 企微 / 小程序，并实现真实 access_token、免登、消息与审批待办 HTTP 客户端；未配置真实凭据时自动回落可识别的 Stub，便于本地跑通。
+- 开放接口独立于租户 JWT，使用 AppKey + HMAC-SHA256 签名、时间戳与 nonce 防重放；密钥明文只展示一次，调用与配置变更均写入操作审计。
 - 闸机 / 门禁与人脸仅预留接口与数据结构，本期人工核验放行。独立核验终端页（`packages/h5` 的 `#/verify`）支持 6 位数字码输入与摄像头扫码二维码，核验结果大屏展示并带声音提示，可部署到门岗一体机或平板浏览器。摄像头扫码需在 HTTPS 或 localhost 环境。

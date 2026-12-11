@@ -2,6 +2,8 @@ import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
 import { db } from '../common/db';
 import { hmac } from '../common/crypto';
 import { bizError } from '../common/response';
+import { audit } from '../common/audit.service';
+import { notify } from '../common/notification.service';
 
 /** 免登录公开接口：访客扫码专属码/固定码后进入，不暴露任何敏感字段 */
 @Controller('api/v1/public')
@@ -72,6 +74,12 @@ export class PublicController {
       const exists: any[] = await db.platformQuery('SELECT id FROM approval WHERE tenant_id = ? AND invitation_id = ?', [tenantId, id]);
       if (!exists.length) await db.platformExecute('INSERT INTO approval (tenant_id, invitation_id, level, approver_id, result) VALUES (?, ?, 1, 1, 0)', [tenantId, id]);
     }
+    await audit(tenantId, null, 'guardian.confirm', String(id), { phone: inv.guardian_phone });
+    try {
+      await notify(tenantId, 'guardian_confirmed', {
+        guardianName: inv.guardian_name || '监护人', visitorName: inv.visitor_name,
+      }, String(inv.guardian_phone || ''));
+    } catch (e: any) { console.warn(`[notify] guardian_confirmed 发送失败：${e.message}`); }
     return { ok: true, status: inv.need_approval ? 1 : 2 };
   }
 

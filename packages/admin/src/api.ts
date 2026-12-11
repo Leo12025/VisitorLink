@@ -18,5 +18,6 @@ const api = {
   get: <T = any>(url: string, cfg?: AxiosRequestConfig) => http.get(url, cfg) as unknown as Promise<T>,
   post: <T = any>(url: string, data?: any, cfg?: AxiosRequestConfig) => http.post(url, data, cfg) as unknown as Promise<T>,
   put: <T = any>(url: string, data?: any, cfg?: AxiosRequestConfig) => http.put(url, data, cfg) as unknown as Promise<T>,
+  delete: <T = any>(url: string, cfg?: AxiosRequestConfig) => http.delete(url, cfg) as unknown as Promise<T>,
 };
 export default api;

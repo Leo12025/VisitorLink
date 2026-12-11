@@ -2,7 +2,8 @@ import { Body, Controller, Get, Post, Query, Req, UseGuards } from '@nestjs/comm
 import { db } from '../common/db';
 import { JwtGuard, Roles, RolesGuard } from '../common/guards';
 import { bizError } from '../common/response';
-import { digitalCode, randomToken } from '../common/crypto';
+import { digitalCode, hmacHex, randomToken } from '../common/crypto';
+import { audit } from '../common/audit.service';
 import { getPassStore } from '../common/pass-store';
 import { config } from '../config';
 
@@ -77,8 +78,15 @@ export class PassController {
       if (!allowed.length) { if (isDigital) await this.recordFailure(tenantId, clientKey); return { pass: false, reason: '区域无权通行' }; }
     }
 
-    const black: any[] = await db.query('SELECT id FROM blacklist WHERE tenant_id = :tenantId AND person_id = :pid', { pid: rec.personId });
-    if (black.length) return { pass: false, reason: '禁止通行', alert: true };
+    const phoneHash = hmacHex(config.jwtSecret, inv.visitor_phone || '');
+    const black: any[] = await db.query(
+      'SELECT id FROM blacklist WHERE tenant_id = :tenantId AND (person_id = :pid OR phone_hash = :ph)',
+      { pid: rec.personId || 0, ph: phoneHash },
+    );
+    if (black.length) {
+      await audit(tenantId, req.user.userId, 'verify.blocked', String(inv.id), { deviceId, method: body.method || 1 });
+      return { pass: false, reason: '禁止通行', alert: true };
+    }
 
     // 成功：清除失败计数；数字码与离线码用后即焚
     await db.execute('DELETE FROM verify_attempt WHERE tenant_id = :tenantId AND client_key = :ck', { tenantId, ck: clientKey });

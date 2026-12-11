@@ -17,8 +17,18 @@ const logs = ref<any[]>([]);
 const rules = ref<any>({});
 const channels = ref<any[]>([]);
 const tenants = ref<any[]>([]);
-const channelForm = ref({ channelType: 'dingtalk', corpId: '', appKey: '', appSecret: '', agentId: '', approvalEnabled: true });
+const blacklist = ref<any[]>([]);
+const templates = ref<any[]>([]);
+const openCredentials = ref<any[]>([]);
+const operationLogs = ref<any[]>([]);
+const channelForm = ref({
+  channelType: 'dingtalk', corpId: '', appKey: '', appSecret: '', agentId: '',
+  approvalProcessCode: '', approvalTemplateId: '', callbackSecret: '',
+  approvalEnabled: true, notifyEnabled: true,
+});
 const newCode = ref({ sceneId: '', sceneName: '' });
+const blackForm = ref({ phone: '', personId: '', reason: '' });
+const templateForm = ref({ channelType: 'all', code: 'invitation_created', content: '', enabled: true });
 
 const menus = [
   { key: 'dashboard', label: '概览', icon: '📊' },
@@ -28,6 +38,10 @@ const menus = [
   { key: 'channels', label: '渠道对接', icon: '🔗' },
   { key: 'rules', label: '规则配置', icon: '⚙️' },
   { key: 'logs', label: '通行台账', icon: '📖' },
+  { key: 'blacklist', label: '黑名单', icon: '⛔' },
+  { key: 'templates', label: '通知模板', icon: '💬' },
+  { key: 'openapi', label: '开放接口', icon: '🔑' },
+  { key: 'audit', label: '操作审计', icon: '🧾' },
   { key: 'tenants', label: '租户管理', icon: '🏫' },
 ];
 const title = computed(() => menus.find((m) => m.key === menu.value)?.label || '');
@@ -35,12 +49,15 @@ const title = computed(() => menus.find((m) => m.key === menu.value)?.label || '
 async function load() {
   try {
     if (!token.value) return;
-    const [d, i, a, c, l, r, ch] = await Promise.all([
+    const [d, i, a, c, l, r, ch, bl, tpl, keys, ops] = await Promise.all([
       api.get('/admin/dashboard'), api.get('/admin/invitations'), api.get('/approvals/pending'),
       api.get('/admin/entry-codes'), api.get('/admin/logs'), api.get('/admin/rules'), api.get('/admin/channels'),
+      api.get('/admin/blacklist'), api.get('/admin/notification-templates'),
+      api.get('/admin/open-api-credentials'), api.get('/admin/operation-logs'),
     ]);
     dashboard.value = d; invitations.value = i; approvals.value = a; codes.value = c;
     logs.value = l; rules.value = r || {}; channels.value = ch;
+    blacklist.value = bl; templates.value = tpl; openCredentials.value = keys; operationLogs.value = ops;
   } catch (e: any) { ElMessage.error(e.message); }
 }
 async function loadTenants() {
@@ -74,6 +91,27 @@ async function resetCode(id: number) { await api.post(`/admin/entry-codes/${id}/
 async function addCode() { await api.post('/admin/entry-codes', newCode.value); newCode.value = { sceneId: '', sceneName: '' }; ElMessage.success('已新增访客码'); await load(); }
 async function saveRules() { await api.put('/admin/rules', rules.value); ElMessage.success('规则已保存'); }
 async function saveChannel() { await api.put('/admin/channels', channelForm.value); ElMessage.success('渠道凭据已保存'); await load(); }
+async function testChannel() {
+  const r = await api.post('/admin/channels/test', { channelType: channelForm.value.channelType });
+  ElMessage.success(`${r.mode === 'real' ? '真实渠道' : '桩模式'}：${r.message}`);
+}
+async function addBlacklist() { await api.post('/admin/blacklist', blackForm.value); blackForm.value = { phone: '', personId: '', reason: '' }; ElMessage.success('已加入黑名单'); await load(); }
+async function removeBlacklist(id: number) { await api.delete(`/admin/blacklist/${id}`); ElMessage.success('已移出黑名单'); await load(); }
+async function saveTemplate() { await api.put('/admin/notification-templates', templateForm.value); ElMessage.success('模板已保存'); await load(); }
+async function toggleTemplate(id: number) { await api.post(`/admin/notification-templates/${id}/toggle`, {}); await load(); }
+async function createOpenCredential() {
+  const r = await api.post('/admin/open-api-credentials', {});
+  ElMessage.success(`密钥已创建，请立即保存：${r.appSecret}`);
+  await load();
+}
+async function resetOpenCredential(id: number) {
+  const r = await api.post(`/admin/open-api-credentials/${id}/reset`, {});
+  ElMessage.success(`新密钥：${r.appSecret}`);
+}
+async function toggleOpenCredential(row: any) {
+  await api.put(`/admin/open-api-credentials/${row.id}/status`, { enabled: row.enabled ? 0 : 1 });
+  await load();
+}
 async function toggleTenant(t: any) { await api.put(`/platform/tenants/${t.id}/status`, { status: t.status ? 0 : 1 }); await loadTenants(); }
 
 const statusText: any = { 0: '草稿', 1: '待审批', 2: '待生效', 3: '生效中', 4: '已完成', 5: '已取消', 6: '已驳回' };
@@ -115,6 +153,18 @@ const statusText: any = { 0: '草稿', 1: '待审批', 2: '待生效', 3: '生�
             <el-col :span="6"><el-card><div class="stat"><div class="num">{{ dashboard.pending || 0 }}</div><div class="lbl">待审批</div></div></el-card></el-col>
             <el-col :span="6"><el-card><div class="stat"><div class="num">{{ dashboard.passed || 0 }}</div><div class="lbl">核验放行</div></div></el-card></el-col>
           </el-row>
+          <el-row :gutter="16" style="margin-top:16px">
+            <el-col :span="6"><el-card><div class="stat"><div class="num">{{ dashboard.deniedToday || 0 }}</div><div class="lbl">今日拒绝</div></div></el-card></el-col>
+            <el-col :span="6"><el-card><div class="stat"><div class="num">{{ dashboard.scanCount || 0 }}</div><div class="lbl">累计扫码</div></div></el-card></el-col>
+            <el-col :span="6"><el-card><div class="stat"><div class="num">{{ dashboard.avgScore || 0 }}</div><div class="lbl">平均评分</div></div></el-card></el-col>
+            <el-col :span="6"><el-card><div class="stat"><div class="num">{{ dashboard.blacklistCount || 0 }}</div><div class="lbl">黑名单人数</div></div></el-card></el-col>
+          </el-row>
+          <el-card style="margin-top:16px"><template #header>近 7 日登记趋势</template>
+            <div v-if="dashboard.trend?.length">
+              <span v-for="p in dashboard.trend" :key="p.day" class="trend-item">{{ p.day.slice(5) }}：{{ p.count }}</span>
+            </div>
+            <div v-else class="msg">暂无趋势数据</div>
+          </el-card>
           <el-card style="margin-top:16px"><template #header>快速入口</template>
             <el-button @click="menu='invitations'">查看邀约</el-button>
             <el-button @click="menu='approvals'">处理审批</el-button>
@@ -176,14 +226,19 @@ const statusText: any = { 0: '草稿', 1: '待审批', 2: '待生效', 3: '生�
             <el-form-item label="AppKey"><el-input v-model="channelForm.appKey" /></el-form-item>
             <el-form-item label="AppSecret"><el-input v-model="channelForm.appSecret" type="password" show-password /></el-form-item>
             <el-form-item label="AgentId"><el-input v-model="channelForm.agentId" /></el-form-item>
+            <el-form-item label="钉钉流程编码"><el-input v-model="channelForm.approvalProcessCode" placeholder="approvalProcessCode" /></el-form-item>
+            <el-form-item label="企微审批模板"><el-input v-model="channelForm.approvalTemplateId" placeholder="approvalTemplateId" /></el-form-item>
+            <el-form-item label="回调密钥"><el-input v-model="channelForm.callbackSecret" placeholder="留空则自动生成并保留原值" /></el-form-item>
             <el-form-item label="审批模块"><el-switch v-model="channelForm.approvalEnabled" /></el-form-item>
-            <el-form-item><el-button type="primary" @click="saveChannel">保存凭据</el-button></el-form-item>
+            <el-form-item label="通知模块"><el-switch v-model="channelForm.notifyEnabled" /></el-form-item>
+            <el-form-item><el-button type="primary" @click="saveChannel">保存凭据</el-button><el-button style="margin-left:8px" @click="testChannel">连通性测试</el-button></el-form-item>
           </el-form>
           <el-table :data="channels" border size="small">
             <el-table-column prop="channel_type" label="渠道" />
             <el-table-column prop="corp_id" label="CorpId" />
             <el-table-column prop="agent_id" label="AgentId" />
             <el-table-column label="审批"><template #default="{row}">{{ row.approval_enabled ? '已启用' : '未启用' }}</template></el-table-column>
+            <el-table-column label="通知"><template #default="{row}">{{ row.notify_enabled === 0 ? '未启用' : '已启用' }}</template></el-table-column>
           </el-table>
         </el-card>
 
@@ -208,6 +263,71 @@ const statusText: any = { 0: '草稿', 1: '待审批', 2: '待生效', 3: '生�
             <el-table-column label="方式"><template #default="{row}">{{ row.method === 2 ? '数字码' : '二维码' }}</template></el-table-column>
             <el-table-column label="结果"><template #default="{row}">{{ row.result === 1 ? '放行' : '拒绝' }}</template></el-table-column>
             <el-table-column prop="reason" label="说明" />
+            <el-table-column prop="created_at" label="时间" width="180" />
+          </el-table>
+        </el-card>
+
+        <el-card v-else-if="menu === 'blacklist'">
+          <template #header>黑名单管理（手机号哈希存储）</template>
+          <div class="form-row">
+            <el-input v-model="blackForm.phone" placeholder="手机号" style="width:200px" />
+            <el-input v-model="blackForm.personId" placeholder="人员ID（可选）" style="width:160px" />
+            <el-input v-model="blackForm.reason" placeholder="原因" style="width:240px" />
+            <el-button type="primary" @click="addBlacklist">加入黑名单</el-button>
+          </div>
+          <el-table :data="blacklist" border size="small" style="margin-top:12px">
+            <el-table-column prop="id" label="ID" width="70" />
+            <el-table-column prop="person_id" label="人员ID" />
+            <el-table-column label="手机号哈希"><template #default="{row}"><code class="scene">{{ row.phone_hash && row.phone_hash.slice(0, 16) }}…</code></template></el-table-column>
+            <el-table-column prop="reason" label="原因" />
+            <el-table-column prop="created_at" label="时间" width="180" />
+            <el-table-column label="操作" width="90"><template #default="{row}"><el-button size="small" type="danger" @click="removeBlacklist(row.id)">移除</el-button></template></el-table-column>
+          </el-table>
+        </el-card>
+
+        <el-card v-else-if="menu === 'templates'">
+          <template #header>通知模板（双大括号变量占位符）</template>
+          <el-form :model="templateForm" label-width="100px" style="max-width:680px">
+            <el-form-item label="渠道"><el-select v-model="templateForm.channelType"><el-option label="全部（默认）" value="all" /><el-option label="钉钉" value="dingtalk" /><el-option label="企业微信" value="wecom" /><el-option label="小程序" value="wxmini" /></el-select></el-form-item>
+            <el-form-item label="代码"><el-input v-model="templateForm.code" placeholder="invitation_created / approval_result / guardian_required / checkout_done" /></el-form-item>
+            <el-form-item label="内容"><el-input v-model="templateForm.content" type="textarea" :rows="3" /></el-form-item>
+            <el-form-item label="启用"><el-switch v-model="templateForm.enabled" /></el-form-item>
+            <el-form-item><el-button type="primary" @click="saveTemplate">保存模板</el-button></el-form-item>
+          </el-form>
+          <el-table :data="templates" border size="small">
+            <el-table-column prop="channel_type" label="渠道" width="100" />
+            <el-table-column prop="code" label="代码" width="180" />
+            <el-table-column prop="content" label="内容" />
+            <el-table-column label="状态"><template #default="{row}">{{ row.enabled ? '启用' : '停用' }}</template></el-table-column>
+            <el-table-column label="操作" width="90"><template #default="{row}"><el-button size="small" @click="toggleTemplate(row.id)">切换</el-button></template></el-table-column>
+          </el-table>
+        </el-card>
+
+        <el-card v-else-if="menu === 'openapi'">
+          <template #header>校方系统开放接口密钥</template>
+          <el-button type="primary" @click="createOpenCredential">创建新密钥</el-button>
+          <el-table :data="openCredentials" border size="small" style="margin-top:12px">
+            <el-table-column prop="app_key" label="AppKey" />
+            <el-table-column label="状态"><template #default="{row}">{{ row.enabled ? '启用' : '停用' }}</template></el-table-column>
+            <el-table-column prop="last_used_at" label="最近调用" width="180" />
+            <el-table-column prop="created_at" label="创建时间" width="180" />
+            <el-table-column label="操作" width="180">
+              <template #default="{row}">
+                <el-button size="small" @click="resetOpenCredential(row.id)">重置</el-button>
+                <el-button size="small" @click="toggleOpenCredential(row)">{{ row.enabled ? '停用' : '启用' }}</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </el-card>
+
+        <el-card v-else-if="menu === 'audit'">
+          <template #header>操作审计日志</template>
+          <el-table :data="operationLogs" border size="small">
+            <el-table-column prop="id" label="ID" width="70" />
+            <el-table-column prop="action" label="动作" width="220" />
+            <el-table-column prop="target" label="对象" />
+            <el-table-column prop="actor_id" label="操作者" width="90" />
+            <el-table-column label="详情"><template #default="{row}"><code class="scene">{{ row.detail }}</code></template></el-table-column>
             <el-table-column prop="created_at" label="时间" width="180" />
           </el-table>
         </el-card>
@@ -264,5 +384,6 @@ body { margin: 0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", 
 .stat .num { font-size: 28px; font-weight: 700; color: #0f5f5c; }
 .stat .lbl { font-size: 12px; color: #6b7280; }
 .scene { font-size: 11px; word-break: break-all; }
-.form-row { display: flex; gap: 10px; margin-top: 16px; }
+.form-row { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
+.trend-item { display: inline-block; margin: 4px 16px 4px 0; font-size: 13px; color: #0f5f5c; }
 </style>

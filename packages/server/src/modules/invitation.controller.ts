@@ -6,6 +6,8 @@ import { hmac, randomSecret } from '../common/crypto';
 import { getGateway } from '../channels/channel.gateway';
 import { evaluateRule } from '../common/rule.engine';
 import { currentTenant } from '../common/tenant';
+import { audit } from '../common/audit.service';
+import { notify } from '../common/notification.service';
 
 const STATUS = { DRAFT: 0, PENDING: 1, READY: 2, ACTIVE: 3, DONE: 4, CANCELLED: 5, REJECTED: 6 };
 
@@ -60,6 +62,17 @@ export class InvitationController {
         await db.execute('UPDATE approval SET channel_type = :ct, external_id = :ext WHERE tenant_id = :tenantId AND invitation_id = :invId', { ct: ch.channel_type, ext });
       }
     }
+    await audit(req.user.tenantId, req.user.userId, 'invitation.create', String(inv.id), {
+      code: inv.code, needApproval, isSpecial: inv.is_special,
+    });
+    await this.safeNotify(req.user.tenantId, 'invitation_created', {
+      visitorName: inv.visitor_name, reason: inv.reason, startTime: inv.start_time, endTime: inv.end_time,
+    }, String(inv.visitor_id || inv.visitor_phone));
+    if (inv.is_minor) {
+      await this.safeNotify(req.user.tenantId, 'guardian_required', {
+        guardianName: inv.guardian_name || '监护人', visitorName: inv.visitor_name, code: inv.guardian_token || '',
+      }, String(inv.guardian_phone || ''));
+    }
     return inv;
   }
 
@@ -90,6 +103,7 @@ export class InvitationController {
     if (!await this.canAccess(req, rows[0])) bizError('无权操作该邀约', 40300);
     if (![STATUS.PENDING, STATUS.READY].includes(rows[0].status)) bizError('当前状态不可撤销', 40900);
     await db.execute('UPDATE invitation SET status = :s WHERE tenant_id = :tenantId AND id = :id', { id, s: STATUS.CANCELLED });
+    await audit(req.user.tenantId, req.user.userId, 'invitation.cancel', id);
     return { ok: true };
   }
 
@@ -141,7 +155,7 @@ export class InvitationController {
 
   /** 自助登记：支持未成年人由监护人协助 */
   @Post('visits/self-register')
-  async selfRegister(@Body() body: any) {
+  async selfRegister(@Req() req: any, @Body() body: any) {
     const isMinor = body.isMinor ? 1 : 0;
     if (isMinor && (!body.guardianName || !body.guardianPhone || !body.guardianRelation)) {
       bizError('未成年人需填写监护人姓名、手机号与关系');
@@ -174,7 +188,17 @@ export class InvitationController {
         status: isMinor ? 7 /* 待监护人确认 */ : (needApproval ? STATUS.PENDING : STATUS.READY) }
     );
     const rows: any[] = await db.query('SELECT * FROM invitation WHERE tenant_id = :tenantId AND code = :code', { code });
-    return rows[0];
+    const inv = rows[0];
+    await audit(req.user.tenantId, req.user.userId, 'self_register.create', String(inv.id), { code, isMinor });
+    await this.safeNotify(req.user.tenantId, 'invitation_created', {
+      visitorName: inv.visitor_name, reason: inv.reason, startTime: inv.start_time, endTime: inv.end_time,
+    }, String(inv.visitor_phone));
+    if (isMinor) {
+      await this.safeNotify(req.user.tenantId, 'guardian_required', {
+        guardianName: inv.guardian_name || '监护人', visitorName: inv.visitor_name, code: inv.guardian_token || '',
+      }, String(inv.guardian_phone || ''));
+    }
+    return inv;
   }
 
   @Post('visits/:id/checkout')
@@ -185,6 +209,8 @@ export class InvitationController {
     if (![STATUS.READY, STATUS.ACTIVE, STATUS.PENDING].includes(rows[0].status)) bizError('当前状态不可签离', 40900);
     await db.execute('UPDATE invitation SET status = :s WHERE tenant_id = :tenantId AND id = :id', { id, s: STATUS.DONE });
     await db.execute('UPDATE pass_token SET status = 3 WHERE tenant_id = :tenantId AND invitation_id = :id', { id });
+    await audit(req.user.tenantId, req.user.userId, 'visit.checkout', id);
+    await this.safeNotify(req.user.tenantId, 'checkout_done', { visitorName: rows[0].visitor_name }, String(rows[0].visitor_phone));
     return { ok: true };
   }
 
@@ -202,6 +228,7 @@ export class InvitationController {
       'SELECT id FROM feedback WHERE tenant_id = :tenantId AND invitation_id = :id ORDER BY id DESC LIMIT 1', { id }
     );
     const comment = String(body.comment || '').slice(0, 500);
+    await audit(req.user.tenantId, req.user.userId, 'feedback.submit', String(id), { score, updated: !!existing.length });
     if (existing.length) {
       await db.execute('UPDATE feedback SET score = :score, comment = :comment, person_id = :uid WHERE tenant_id = :tenantId AND id = :fid',
         { fid: existing[0].id, score, comment, uid: req.user.userId });
@@ -212,5 +239,10 @@ export class InvitationController {
       { id, score, comment, uid: req.user.userId }
     );
     return { ok: true, id: Number(r.insertId), updated: false };
+  }
+
+  private async safeNotify(tenantId: number, code: string, vars: any, recipient: string) {
+    try { await notify(tenantId, code, vars, recipient); }
+    catch (e: any) { console.warn(`[notify] ${code} 发送失败：${e.message}`); }
   }
 }

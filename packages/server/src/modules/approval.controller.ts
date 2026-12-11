@@ -3,6 +3,8 @@ import { db } from '../common/db';
 import { JwtGuard, RolesGuard, Roles } from '../common/guards';
 import { bizError } from '../common/response';
 import { getGateway } from '../channels/channel.gateway';
+import { audit } from '../common/audit.service';
+import { notify } from '../common/notification.service';
 
 const STATUS = { PENDING: 1, READY: 2, ACTIVE: 3, DONE: 4, CANCELLED: 5, REJECTED: 6 };
 
@@ -26,6 +28,7 @@ export class ApprovalController {
     if (!rows.length) bizError('待办不存在或已处理', 40400);
     await db.execute('UPDATE approval SET result = 1, approver_id = :uid WHERE tenant_id = :tenantId AND id = :id', { id, uid: req.user.userId });
     await db.execute('UPDATE invitation SET status = :s WHERE tenant_id = :tenantId AND id = :inv', { inv: rows[0].invitation_id, s: STATUS.READY });
+    await this.finish(req.user, rows[0], id, 'approved', '通过');
     return { ok: true };
   }
 
@@ -37,7 +40,22 @@ export class ApprovalController {
     if (!rows.length) bizError('待办不存在或已处理', 40400);
     await db.execute('UPDATE approval SET result = 2, comment = :comment, approver_id = :uid WHERE tenant_id = :tenantId AND id = :id', { id, comment: body.comment, uid: req.user.userId });
     await db.execute('UPDATE invitation SET status = :s WHERE tenant_id = :tenantId AND id = :inv', { inv: rows[0].invitation_id, s: STATUS.REJECTED });
+    await this.finish(req.user, rows[0], id, 'rejected', `驳回：${body.comment}`);
     return { ok: true };
   }
 
+  private async finish(user: any, approval: any, approvalId: string, action: string, result: string) {
+    const inv: any[] = await db.query(
+      'SELECT visitor_name, visitor_phone FROM invitation WHERE tenant_id = :tenantId AND id = :id',
+      { id: approval.invitation_id },
+    );
+    await audit(user.tenantId, user.userId, `approval.${action}`, approvalId, {
+      invitationId: approval.invitation_id, level: approval.level,
+    });
+    try {
+      await notify(user.tenantId, 'approval_result', {
+        visitorName: inv[0]?.visitor_name || '', result,
+      }, String(inv[0]?.visitor_phone || ''));
+    } catch (e: any) { console.warn(`[notify] approval_result 发送失败：${e.message}`); }
+  }
 }

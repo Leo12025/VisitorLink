@@ -1,9 +1,11 @@
-import { Body, Controller, Get, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { db } from '../common/db';
 import { JwtGuard, RolesGuard, Roles } from '../common/guards';
 import { bizError } from '../common/response';
-import { encodeScene } from '../common/crypto';
-import { saveCredential } from '../channels/channel.gateway';
+import { encrypt, hmacHex, randomSecret, encodeScene } from '../common/crypto';
+import { audit } from '../common/audit.service';
+import { config } from '../config';
+import { getGateway, saveCredential } from '../channels/channel.gateway';
 
 @Controller('api/v1/admin')
 @UseGuards(JwtGuard, RolesGuard)
@@ -22,36 +24,51 @@ export class AdminController {
   }
 
   @Post('entry-codes')
-  async addCode(@Body() body: any) {
+  async addCode(@Req() req: any, @Body() body: any) {
     if (!body.sceneId || !body.sceneName) bizError('sceneId 与名称必填');
     await db.execute(
       'INSERT INTO entry_code (tenant_id, code_type, scene_id, scene_name, secret) VALUES (:tenantId, 2, :sceneId, :sceneName, UUID())',
       { sceneId: body.sceneId, sceneName: body.sceneName }
     );
+    await audit(req.user.tenantId, req.user.userId, 'entry_code.create', body.sceneId, { sceneName: body.sceneName });
     return { ok: true };
   }
 
   @Post('entry-codes/:id/reset')
-  async resetCode(@Param('id') id: string) {
+  async resetCode(@Req() req: any, @Param('id') id: string) {
     await db.execute('UPDATE entry_code SET secret = UUID(), reset_at = NOW() WHERE tenant_id = :tenantId AND id = :id', { id });
+    await audit(req.user.tenantId, req.user.userId, 'entry_code.reset', id);
     return { ok: true };
   }
 
   @Put('channels')
-  async channels(@Body() body: any) {
-    const ctx = require('../common/tenant').currentTenant();
-    await saveCredential(ctx.tenantId, body.channelType, body);
+  async channels(@Req() req: any, @Body() body: any) {
+    await saveCredential(req.user.tenantId, body.channelType, body);
+    await audit(req.user.tenantId, req.user.userId, 'channel.config', body.channelType, {
+      approvalEnabled: !!body.approvalEnabled, notifyEnabled: body.notifyEnabled !== false,
+    });
     return { ok: true };
+  }
+
+  @Post('channels/test')
+  async testChannel(@Req() req: any, @Body() body: any) {
+    const type = body.channelType || 'dingtalk';
+    const result = await getGateway(type).testConnection(req.user.tenantId);
+    await audit(req.user.tenantId, req.user.userId, 'channel.test', type, result);
+    return result;
   }
 
   @Get('channels')
   async listChannels() {
-    const rows: any[] = await db.query('SELECT id, channel_type, corp_id, app_key, agent_id, approval_enabled, enabled FROM channel_credential WHERE tenant_id = :tenantId', {});
+    const rows: any[] = await db.query(
+      'SELECT id, channel_type, corp_id, app_key, agent_id, approval_process_code, approval_template_id, approval_enabled, notify_enabled, enabled FROM channel_credential WHERE tenant_id = :tenantId',
+      {}
+    );
     return rows;
   }
 
   @Put('rules')
-  async rules(@Body() body: any) {
+  async rules(@Req() req: any, @Body() body: any) {
     // 同时接受 camelCase 与 snake_case，避免前后端字段命名不一致导致 NULL/500
     const pick = (camel: string, snake: string, fallback: any) =>
       body[camel] !== undefined ? body[camel] : (body[snake] !== undefined ? body[snake] : fallback);
@@ -67,6 +84,7 @@ export class AdminController {
         selfNeedApproval: pick('selfRegisterNeedApproval', 'self_register_need_approval', 1) ? 1 : 0,
       }
     );
+    await audit(req.user.tenantId, req.user.userId, 'rule.update', 'tenant', body);
     return { ok: true };
   }
 
@@ -100,10 +118,139 @@ export class AdminController {
 
   @Get('dashboard')
   async dashboard() {
-    const total: any[] = await db.query('SELECT COUNT(*) AS c FROM invitation WHERE tenant_id = :tenantId', {});
-    const today: any[] = await db.query('SELECT COUNT(*) AS c FROM invitation WHERE tenant_id = :tenantId AND DATE(created_at) = CURDATE()', {});
-    const passed: any[] = await db.query('SELECT COUNT(*) AS c FROM access_log WHERE tenant_id = :tenantId AND result = 1', {});
-    const pending: any[] = await db.query('SELECT COUNT(*) AS c FROM approval WHERE tenant_id = :tenantId AND result = 0', {});
-    return { total: total[0].c, today: today[0].c, passed: passed[0].c, pending: pending[0].c };
+    const [total, today, passed, pending, denied, blacklist, feedback, scans, trend] = await Promise.all([
+      db.query<any[]>('SELECT COUNT(*) AS c FROM invitation WHERE tenant_id = :tenantId', {}),
+      db.query<any[]>('SELECT COUNT(*) AS c FROM invitation WHERE tenant_id = :tenantId AND DATE(created_at) = CURDATE()', {}),
+      db.query<any[]>('SELECT COUNT(*) AS c FROM access_log WHERE tenant_id = :tenantId AND result = 1', {}),
+      db.query<any[]>('SELECT COUNT(*) AS c FROM approval WHERE tenant_id = :tenantId AND result = 0', {}),
+      db.query<any[]>('SELECT COUNT(*) AS c FROM access_log WHERE tenant_id = :tenantId AND result = 0 AND DATE(created_at) = CURDATE()', {}),
+      db.query<any[]>('SELECT COUNT(*) AS c FROM blacklist WHERE tenant_id = :tenantId', {}),
+      db.query<any[]>('SELECT AVG(score) AS avg_score, COUNT(*) AS c FROM feedback WHERE tenant_id = :tenantId', {}),
+      db.query<any[]>(
+        `SELECT (SELECT IFNULL(SUM(scan_count), 0) FROM entry_code WHERE tenant_id = :tenantId)
+              + (SELECT IFNULL(SUM(dedicated_scan_count), 0) FROM invitation WHERE tenant_id = :tenantId) AS c`,
+        {},
+      ),
+      db.query<any[]>(
+        `SELECT DATE(created_at) AS day, COUNT(*) AS c FROM invitation
+         WHERE tenant_id = :tenantId AND created_at >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)
+         GROUP BY DATE(created_at) ORDER BY day`,
+        {},
+      ),
+    ]);
+    return {
+      total: Number(total[0].c), today: Number(today[0].c), passed: Number(passed[0].c),
+      pending: Number(pending[0].c), deniedToday: Number(denied[0].c), blacklistCount: Number(blacklist[0].c),
+      avgScore: feedback[0].avg_score === null ? 0 : Number(feedback[0].avg_score),
+      feedbackCount: Number(feedback[0].c), scanCount: Number(scans[0].c),
+      trend: trend.map((r) => ({ day: String(r.day).slice(0, 10), count: Number(r.c) })),
+    };
+  }
+
+  @Get('operation-logs')
+  async operationLogs(@Query('action') action?: string) {
+    const rows: any[] = await db.query(
+      'SELECT id, actor_id, action, target, detail, created_at FROM operation_log WHERE tenant_id = :tenantId ORDER BY created_at DESC LIMIT 200',
+      {},
+    );
+    return action ? rows.filter((r) => r.action === action) : rows;
+  }
+
+  @Get('blacklist')
+  async blacklist() {
+    return db.query(
+      'SELECT id, person_id, phone_hash, reason, created_at FROM blacklist WHERE tenant_id = :tenantId ORDER BY created_at DESC LIMIT 200',
+      {},
+    );
+  }
+
+  @Post('blacklist')
+  async addBlacklist(@Req() req: any, @Body() body: any) {
+    const phone = String(body.phone || '').trim();
+    const personId = body.personId || body.person_id || null;
+    if (!phone && !personId) bizError('手机号或人员 ID 至少填一项');
+    const phoneHash = phone ? hmacHex(config.jwtSecret, phone) : null;
+    await db.execute(
+      'INSERT INTO blacklist (tenant_id, person_id, phone_hash, reason) VALUES (:tenantId, :pid, :ph, :reason)',
+      { pid: personId, ph: phoneHash, reason: String(body.reason || '').slice(0, 255) },
+    );
+    await audit(req.user.tenantId, req.user.userId, 'blacklist.create', phone ? `phone:${phone.slice(-4)}` : `person:${personId}`, { reason: body.reason || '' });
+    return { ok: true };
+  }
+
+  @Delete('blacklist/:id')
+  async removeBlacklist(@Req() req: any, @Param('id') id: string) {
+    await db.execute('DELETE FROM blacklist WHERE tenant_id = :tenantId AND id = :id', { id });
+    await audit(req.user.tenantId, req.user.userId, 'blacklist.remove', id);
+    return { ok: true };
+  }
+
+  @Get('notification-templates')
+  async templates() {
+    return db.query('SELECT id, channel_type, code, content, enabled FROM notification_template WHERE tenant_id = :tenantId ORDER BY channel_type, code', {});
+  }
+
+  @Put('notification-templates')
+  async saveTemplate(@Req() req: any, @Body() body: any) {
+    const channelType = body.channelType || body.channel_type || 'all';
+    if (!body.code || !body.content) bizError('code 与 content 必填');
+    await db.execute(
+      `INSERT INTO notification_template (tenant_id, channel_type, code, content, enabled)
+       VALUES (:tenantId, :ct, :code, :content, :enabled)
+       ON DUPLICATE KEY UPDATE content = VALUES(content), enabled = VALUES(enabled)`,
+      { ct: channelType, code: body.code, content: String(body.content).slice(0, 1000), enabled: body.enabled === false ? 0 : 1 },
+    );
+    await audit(req.user.tenantId, req.user.userId, 'notification_template.save', `${channelType}:${body.code}`);
+    return { ok: true };
+  }
+
+  @Post('notification-templates/:id/toggle')
+  async toggleTemplate(@Req() req: any, @Param('id') id: string) {
+    const rows: any[] = await db.query('SELECT id, enabled FROM notification_template WHERE tenant_id = :tenantId AND id = :id', { id });
+    if (!rows.length) bizError('模板不存在', 40400);
+    const enabled = rows[0].enabled ? 0 : 1;
+    await db.execute('UPDATE notification_template SET enabled = :enabled WHERE tenant_id = :tenantId AND id = :id', { id, enabled });
+    await audit(req.user.tenantId, req.user.userId, 'notification_template.toggle', id, { enabled });
+    return { ok: true, enabled };
+  }
+
+  @Get('open-api-credentials')
+  async openCredentials() {
+    return db.query(
+      'SELECT id, app_key, enabled, last_used_at, created_at FROM open_api_credential WHERE tenant_id = :tenantId ORDER BY created_at DESC',
+      {},
+    );
+  }
+
+  @Post('open-api-credentials')
+  async createOpenCredential(@Req() req: any) {
+    const appKey = `vl_${randomSecret(8)}`;
+    const appSecret = randomSecret(24);
+    const r: any = await db.execute(
+      'INSERT INTO open_api_credential (tenant_id, app_key, app_secret_hash, app_secret_enc, enabled) VALUES (:tenantId, :key, :hash, :enc, 1)',
+      { key: appKey, hash: hmacHex(appSecret, config.jwtSecret), enc: encrypt(appSecret, config.jwtSecret) },
+    );
+    await audit(req.user.tenantId, req.user.userId, 'open_api_credential.create', appKey);
+    return { id: Number(r.insertId), appKey, appSecret };
+  }
+
+  @Post('open-api-credentials/:id/reset')
+  async resetOpenCredential(@Req() req: any, @Param('id') id: string) {
+    const rows: any[] = await db.query('SELECT id FROM open_api_credential WHERE tenant_id = :tenantId AND id = :id', { id });
+    if (!rows.length) bizError('开放接口密钥不存在', 40400);
+    const appSecret = randomSecret(24);
+    await db.execute(
+      'UPDATE open_api_credential SET app_secret_hash = :hash, app_secret_enc = :enc WHERE tenant_id = :tenantId AND id = :id',
+      { id, hash: hmacHex(appSecret, config.jwtSecret), enc: encrypt(appSecret, config.jwtSecret) },
+    );
+    await audit(req.user.tenantId, req.user.userId, 'open_api_credential.reset', id);
+    return { ok: true, appSecret };
+  }
+
+  @Put('open-api-credentials/:id/status')
+  async toggleOpenCredential(@Req() req: any, @Param('id') id: string, @Body() body: any) {
+    await db.execute('UPDATE open_api_credential SET enabled = :enabled WHERE tenant_id = :tenantId AND id = :id', { id, enabled: body.enabled ? 1 : 0 });
+    await audit(req.user.tenantId, req.user.userId, 'open_api_credential.status', id, { enabled: !!body.enabled });
+    return { ok: true };
   }
 }
