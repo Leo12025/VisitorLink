@@ -12,7 +12,7 @@ onMounted(async () => {
   const scene = String(route.query.scene || '');
   if (!scene) { err.value = '缺少专属码 scene'; return; }
   try {
-    const r = await api.get(`/invitations/resolve?scene=${encodeURIComponent(scene)}`);
+    const r = await api.get(`/public/resolve-invite?scene=${encodeURIComponent(scene)}`);
     inv.value = r.invitation;
   } catch (e: any) { err.value = e.message; }
 });

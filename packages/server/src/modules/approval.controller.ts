@@ -1,13 +1,13 @@
 import { Body, Controller, Get, Param, Post, Req, UseGuards } from '@nestjs/common';
 import { db } from '../common/db';
-import { JwtGuard } from '../common/guards';
+import { JwtGuard, RolesGuard, Roles } from '../common/guards';
 import { bizError } from '../common/response';
 import { getGateway } from '../channels/channel.gateway';
 
 const STATUS = { PENDING: 1, READY: 2, ACTIVE: 3, DONE: 4, CANCELLED: 5, REJECTED: 6 };
 
 @Controller('api/v1/approvals')
-@UseGuards(JwtGuard)
+@UseGuards(JwtGuard, RolesGuard)
 export class ApprovalController {
   @Get('pending')
   async pending(@Req() req: any) {
@@ -20,6 +20,7 @@ export class ApprovalController {
   }
 
   @Post(':id/approve')
+  @Roles(3, 4) // 仅管理员/门岗可审批
   async approve(@Req() req: any, @Param('id') id: string) {
     const rows: any[] = await db.query('SELECT * FROM approval WHERE tenant_id = :tenantId AND id = :id AND result = 0', { id });
     if (!rows.length) bizError('待办不存在或已处理', 40400);
@@ -29,6 +30,7 @@ export class ApprovalController {
   }
 
   @Post(':id/reject')
+  @Roles(3, 4)
   async reject(@Req() req: any, @Param('id') id: string, @Body() body: any) {
     if (!body.comment) bizError('驳回原因必填');
     const rows: any[] = await db.query('SELECT * FROM approval WHERE tenant_id = :tenantId AND id = :id AND result = 0', { id });
@@ -38,17 +40,4 @@ export class ApprovalController {
     return { ok: true };
   }
 
-  /** 渠道回调：验签 + 幂等（external_id 唯一索引） */
-  @Post(':type/callback')
-  async callback(@Param('type') type: string, @Body() body: any) {
-    const ext = body.externalId || body.instanceId;
-    if (!ext) bizError('缺少审批实例 ID');
-    const rows: any[] = await db.query('SELECT * FROM approval WHERE tenant_id = :tenantId AND channel_type = :ct AND external_id = :ext', { ct: type, ext });
-    if (!rows.length) return { ok: true, ignored: true };
-    if (rows[0].result !== 0) return { ok: true, ignored: true };
-    const pass = body.result === 'agree' || body.result === 1;
-    await db.execute('UPDATE approval SET result = :r WHERE tenant_id = :tenantId AND id = :id', { id: rows[0].id, r: pass ? 1 : 2 });
-    await db.execute('UPDATE invitation SET status = :s WHERE tenant_id = :tenantId AND id = :inv', { inv: rows[0].invitation_id, s: pass ? STATUS.READY : STATUS.REJECTED });
-    return { ok: true };
-  }
 }

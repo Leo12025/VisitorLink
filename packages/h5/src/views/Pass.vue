@@ -43,7 +43,7 @@ onUnmounted(() => { if (timer) clearInterval(timer); });
         <div class="row"><span class="k">访客</span><b>{{pass.visitorName}}</b></div>
         <div class="row"><span class="k">有效期</span><span>{{pass.startTime}} ~ {{pass.endTime}}</span></div>
         <div class="row"><span class="k">区域 ID</span><span>{{pass.areaId || '未指定'}}</span></div>
-        <div class="row"><span class="k">token</span><span class="codebox">{{pass.token}}</span></div>
+        <div class="row"><span class="k">水印</span><span>{{pass.watermark}}</span></div>
       </div>
       <div style="margin-top:14px"><button class="ghost" @click="load">立即刷新</button></div>
       <div v-if="err" class="msg err">{{err}}</div>

@@ -1,5 +1,23 @@
-/** 轻量二维码渲染占位：实际项目可引入 weapp.qrcode 等库。此处返回待生成 token 的展示文本。 */
-function draw(canvasId, text) {
-  return { canvasId, text };
+/** 标准二维码绘制：基于 qrcode-generator（纯 JS，无 DOM 依赖，可在小程序运行） */
+const qrcode = require('./vendor/qrcode.js');
+
+function draw(canvasId, text, ctx) {
+  const qr = qrcode(0, 'M');
+  qr.addData(text);
+  qr.make();
+  const count = qr.getModuleCount();
+  const size = 260;
+  const cell = size / count;
+  ctx.clearRect(0, 0, size, size);
+  ctx.setFillStyle('#ffffff');
+  ctx.fillRect(0, 0, size, size);
+  ctx.setFillStyle('#16324f');
+  for (let row = 0; row < count; row++) {
+    for (let col = 0; col < count; col++) {
+      if (qr.isDark(row, col)) ctx.fillRect(col * cell, row * cell, cell, cell);
+    }
+  }
+  ctx.draw();
 }
+
 module.exports = { draw };

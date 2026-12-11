@@ -4,7 +4,10 @@ import { ElMessage } from 'element-plus';
 import api from './api';
 
 const token = ref(localStorage.getItem('vl_token') || '');
-const login = ref({ tenantCode: 'shiyan', phone: '13800000001' });
+const platformToken = ref(localStorage.getItem('vl_platform_token') || '');
+const login = ref({ tenantCode: 'shiyan', phone: '13800000001', password: 'Admin@123456' });
+const platformLogin = ref({ username: 'admin', password: 'VisitorLink@2026!' });
+const showPlatformLogin = ref(false);
 const menu = ref('dashboard');
 const dashboard = ref<any>({});
 const invitations = ref<any[]>([]);
@@ -40,8 +43,11 @@ async function load() {
     logs.value = l; rules.value = r || {}; channels.value = ch;
   } catch (e: any) { ElMessage.error(e.message); }
 }
-async function loadTenants() { tenants.value = await api.get('/platform/tenants'); }
-onMounted(async () => { if (token.value) await load(); await loadTenants(); });
+async function loadTenants() {
+  if (!platformToken.value) { tenants.value = []; return; }
+  try { tenants.value = await api.get('/platform/tenants'); } catch { tenants.value = []; }
+}
+onMounted(async () => { if (token.value) await load(); if (platformToken.value) await loadTenants(); });
 
 async function doLogin() {
   try {
@@ -50,7 +56,17 @@ async function doLogin() {
     ElMessage.success('登录成功'); await load();
   } catch (e: any) { ElMessage.error(e.message); }
 }
-function logout() { token.value = ''; localStorage.removeItem('vl_token'); }
+function logout() {
+  token.value = ''; platformToken.value = '';
+  localStorage.removeItem('vl_token'); localStorage.removeItem('vl_platform_token');
+}
+async function doPlatformLogin() {
+  try {
+    const r = await api.post('/platform/auth/login', platformLogin.value);
+    platformToken.value = r.token; localStorage.setItem('vl_platform_token', r.token);
+    showPlatformLogin.value = false; ElMessage.success('平台账号登录成功'); await loadTenants();
+  } catch (e: any) { ElMessage.error(e.message); }
+}
 
 async function approve(id: number) { await api.post(`/approvals/${id}/approve`, {}); ElMessage.success('已通过'); await load(); }
 async function reject(id: number) { await api.post(`/approvals/${id}/reject`, { comment: '不合适' }); ElMessage.success('已驳回'); await load(); }
@@ -72,9 +88,10 @@ const statusText: any = { 0: '草稿', 1: '待审批', 2: '待生效', 3: '生�
       <el-form label-width="80px">
         <el-form-item label="学校编码"><el-input v-model="login.tenantCode" placeholder="shiyan" /></el-form-item>
         <el-form-item label="手机号"><el-input v-model="login.phone" placeholder="13800000001" /></el-form-item>
+        <el-form-item label="密码"><el-input v-model="login.password" type="password" show-password placeholder="Admin@123456" /></el-form-item>
         <el-button type="primary" style="width:100%" @click="doLogin">登录</el-button>
       </el-form>
-      <div class="hint">演示账号：shiyan / 13800000001 或 sanzHong / 13900000001</div>
+      <div class="hint">租户演示：shiyan / 13800000001 / Admin@123456<br/>平台演示：admin / VisitorLink@2026!</div>
     </div>
   </div>
 
@@ -196,7 +213,14 @@ const statusText: any = { 0: '草稿', 1: '待审批', 2: '待生效', 3: '生�
         </el-card>
 
         <el-card v-else-if="menu === 'tenants'">
-          <template #header>租户（学校）管理</template>
+          <template #header>
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <span>租户（学校）管理</span>
+              <el-button v-if="!platformToken" size="small" type="primary" @click="showPlatformLogin = true">平台账号登录</el-button>
+              <el-tag v-else type="success">平台账号已登录</el-tag>
+            </div>
+          </template>
+          <div v-if="!platformToken" class="msg">租户管理需平台管理员权限，请先登录平台账号</div>
           <el-table :data="tenants" border size="small">
             <el-table-column prop="id" label="ID" width="70" />
             <el-table-column prop="name" label="学校" />
@@ -209,6 +233,13 @@ const statusText: any = { 0: '草稿', 1: '待审批', 2: '待生效', 3: '生�
       </el-main>
     </el-container>
   </el-container>
+  <el-dialog v-model="showPlatformLogin" title="平台管理员登录" width="400px">
+    <el-form label-width="90px">
+      <el-form-item label="用户名"><el-input v-model="platformLogin.username" /></el-form-item>
+      <el-form-item label="密码"><el-input v-model="platformLogin.password" type="password" show-password /></el-form-item>
+    </el-form>
+    <template #footer><el-button type="primary" @click="doPlatformLogin">登录</el-button></template>
+  </el-dialog>
 </template>
 
 <style>

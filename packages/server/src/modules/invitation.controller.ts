@@ -59,20 +59,32 @@ export class InvitationController {
     return db.query('SELECT * FROM invitation WHERE tenant_id = :tenantId AND visitor_phone = :phone ORDER BY created_at DESC LIMIT 100', { phone: person[0]?.phone });
   }
 
+  /** 判断当前用户是否可操作该邀约：邀约人本人 / 管理员 / 门岗，或访客本人（仅本人邀约） */
+  private async canAccess(req: any, inv: any): Promise<boolean> {
+    if (req.user.role === 3 || req.user.role === 4) return true;
+    if (inv.inviter_id === req.user.userId) return true;
+    if (inv.visitor_id === req.user.userId) return true;
+    const me: any[] = await db.query('SELECT phone FROM person WHERE tenant_id = :tenantId AND id = :uid', { uid: req.user.userId });
+    return !!me[0] && me[0].phone === inv.visitor_phone;
+  }
+
   @Post('invitations/:id/cancel')
   async cancel(@Req() req: any, @Param('id') id: string) {
-    const rows: any[] = await db.query('SELECT status FROM invitation WHERE tenant_id = :tenantId AND id = :id', { id });
+    const rows: any[] = await db.query('SELECT status, inviter_id, visitor_id, visitor_phone FROM invitation WHERE tenant_id = :tenantId AND id = :id', { id });
     if (!rows.length) bizError('邀约不存在', 40400);
+    if (!await this.canAccess(req, rows[0])) bizError('无权操作该邀约', 40300);
     if (![STATUS.PENDING, STATUS.READY].includes(rows[0].status)) bizError('当前状态不可撤销', 40900);
     await db.execute('UPDATE invitation SET status = :s WHERE tenant_id = :tenantId AND id = :id', { id, s: STATUS.CANCELLED });
     return { ok: true };
   }
 
-  /** 单次邀约专属码：scene 直达该邀约，需手机号匹配 */
+  /** 单次邀约专属码：仅邀约人/管理员可生成 */
   @Get('invitations/:id/dedicated-code')
+  @Roles(1, 3)
   async dedicatedCode(@Req() req: any, @Param('id') id: string) {
     const rows: any[] = await db.query('SELECT * FROM invitation WHERE tenant_id = :tenantId AND id = :id', { id });
     if (!rows.length) bizError('邀约不存在', 40400);
+    if (!await this.canAccess(req, rows[0])) bizError('无权获取该邀约专属码', 40300);
     const inv = rows[0];
     const payload = `single:${req.user.tenantId}:${inv.code}`;
     const sign = hmac(inv.dedicated_secret || '', payload);
@@ -81,12 +93,17 @@ export class InvitationController {
   }
 
   @Post('invitations/:id/dedicated-code/reset')
-  async resetDedicated(@Param('id') id: string) {
+  @Roles(1, 3)
+  async resetDedicated(@Req() req: any, @Param('id') id: string) {
+    const rows: any[] = await db.query('SELECT inviter_id, visitor_id, visitor_phone FROM invitation WHERE tenant_id = :tenantId AND id = :id', { id });
+    if (!rows.length) bizError('邀约不存在', 40400);
+    if (!await this.canAccess(req, rows[0])) bizError('无权重置该邀约专属码', 40300);
     const secret = randomSecret(16);
     await db.execute('UPDATE invitation SET dedicated_secret = :secret WHERE tenant_id = :tenantId AND id = :id', { id, secret });
     return { ok: true };
   }
 
+  /** 专属码解析：访客扫码进小程序/H5，必须免登录可达；只返回脱敏字段 */
   @Get('invitations/resolve')
   async resolve(@Query('scene') scene: string) {
     const raw = Buffer.from(scene, 'base64url').toString('utf8');
@@ -98,7 +115,13 @@ export class InvitationController {
     if (!rows.length) bizError('邀约不存在', 40400);
     if (hmac(rows[0].dedicated_secret || '', `single:${tenantId}:${invitationCode}`) !== sign) bizError('专属码签名无效');
     if ([STATUS.CANCELLED, STATUS.REJECTED, STATUS.DONE].includes(rows[0].status)) bizError('邀约已失效', 40900);
-    return { tenantId: Number(tenantId), invitation: rows[0] };
+    await db.platformExecute('UPDATE invitation SET dedicated_scan_count = dedicated_scan_count + 1 WHERE id = ?', [rows[0].id]);
+    const inv = rows[0];
+    // 脱敏：不泄露 dedicated_secret / guardian 信息
+    return { tenantId: Number(tenantId), invitation: {
+      id: inv.id, code: inv.code, visitor_name: inv.visitor_name, reason: inv.reason,
+      start_time: inv.start_time, end_time: inv.end_time, status: inv.status, area_id: inv.area_id
+    } };
   }
 
   /** 自助登记：支持未成年人由监护人协助 */

@@ -4,7 +4,7 @@
     <view class="sub">{{pass.status === 3 ? '生效中' : '待生效'}} ｜ {{countdown}} 秒后自动刷新 · 请勿截图转发</view>
     <view class="big" style="font-size:64rpx;letter-spacing:12rpx">{{digits}}</view>
     <view class="sub">上方为 6 位数字备用码，门岗可手动输入核验</view>
-    <canvas canvas-id="qr" style="width:360rpx;height:360rpx;margin:24rpx auto;" hidden></canvas>
+    <canvas canvas-id="qr" style="width:360rpx;height:360rpx;margin:24rpx auto;" ></canvas>
     <view class="sub">二维码 token：{{pass.token}}</view>
     <view class="row"><text>访客</text><text>{{pass.visitorName}}</text></view>
     <view class="row"><text>有效期</text><text>{{pass.startTime}} ~ {{pass.endTime}}</text></view>

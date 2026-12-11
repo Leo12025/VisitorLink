@@ -14,12 +14,11 @@ Page({
   },
   scan() {
     wx.scanCode({ success: (res) => {
-      try {
-        const token = JSON.parse(res.result).token || res.result;
-        app.request('/device/verify', 'POST', { token, deviceId: 'MINI-GATE-01', method: 1 })
-          .then((r) => this.setData({ result: r }))
-          .catch((e) => wx.showToast({ icon: 'none', title: e.message }));
-      } catch { wx.showToast({ icon: 'none', title: '二维码格式无效' }); }
+      let token = res.result;
+      try { const parsed = JSON.parse(token); token = parsed.token || token; } catch {}
+      app.request('/device/verify', 'POST', { token, deviceId: 'MINI-GATE-01', method: 1 })
+        .then((r) => this.setData({ result: r }))
+        .catch((e) => wx.showToast({ icon: 'none', title: e.message }));
     }});
   },
 });

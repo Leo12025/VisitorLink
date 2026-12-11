@@ -1,5 +1,5 @@
 import { db } from '../common/db';
-import { encrypt } from '../common/crypto';
+import { encrypt, randomSecret } from '../common/crypto';
 import { config } from '../config';
 
 export interface ChannelUser { userId: string; name: string; phone?: string; dept?: string; }
@@ -17,7 +17,7 @@ class StubGateway implements ChannelGateway {
   async sendMessage(userId: string, template: string, data: Record<string, any>) {
     console.log(`[channel:${this.type}] send ${template} to ${userId}`, data);
   }
-  async createApprovalTodo(userId: string, approvalId: number) { return `${this.type}-approval-${approvalId}`; }
+  async createApprovalTodo(userId: string, approvalId: number) { return `${this.type}-appr-${approvalId}-${randomSecret(8)}`; }
 }
 
 /**
@@ -50,9 +50,9 @@ export async function getTenantChannels(tenantId: number) {
 
 export async function saveCredential(tenantId: number, type: string, data: any) {
   await db.platformExecute(
-    `INSERT INTO channel_credential (tenant_id, channel_type, corp_id, app_key, app_secret_enc, agent_id, approval_enabled, enabled)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 1)
+    `INSERT INTO channel_credential (tenant_id, channel_type, corp_id, app_key, app_secret_enc, agent_id, approval_enabled, callback_secret, enabled)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
      ON DUPLICATE KEY UPDATE corp_id=VALUES(corp_id), app_key=VALUES(app_key), app_secret_enc=VALUES(app_secret_enc), agent_id=VALUES(agent_id), approval_enabled=VALUES(approval_enabled), enabled=1`,
-    [tenantId, type, data.corpId || '', data.appKey || '', data.appSecret ? encrypt(data.appSecret, config.jwtSecret) : '', data.agentId || '', data.approvalEnabled ? 1 : 0]
+    [tenantId, type, data.corpId || '', data.appKey || '', data.appSecret ? encrypt(data.appSecret, config.jwtSecret) : '', data.agentId || '', data.approvalEnabled ? 1 : 0, data.callbackSecret || randomSecret(24)]
   );
 }

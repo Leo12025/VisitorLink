@@ -17,5 +17,8 @@
     "build:server": "npm run build -w @visitorlink/server",
     "build:admin": "npm run build -w @visitorlink/admin",
     "build:h5": "npm run build -w @visitorlink/h5"
+  },
+  "dependencies": {
+    "qrcode-generator": "^2.0.4"
   }
 }

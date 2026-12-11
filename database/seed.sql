@@ -11,7 +11,7 @@ VALUES (1, 'tenant', 10, 7, 1, 1, 1, '[]'),
 
 INSERT INTO person (id, tenant_id, name, phone, role, channel_uid, status) VALUES
  (1, 1, '李明', '13800000001', 3, NULL, 1),   -- 租户管理员
- (2, 1, '王老师', '13800000002', 1, ' teacher_wang', 1), -- 教职工
+ (2, 1, '王老师', '13800000002', 1, 'teacher_wang', 1), -- 教职工
  (3, 1, '张门岗', '13800000003', 4, NULL, 1), -- 门岗
  (10, 2, '赵主任', '13900000001', 3, NULL, 1),
  (11, 2, '陈老师', '13900000002', 1, 'teacher_chen', 1);
@@ -30,4 +30,6 @@ INSERT INTO entry_code (tenant_id, code_type, scene_id, scene_name, secret, stat
 
 INSERT INTO device (id, tenant_id, name, area_id, type, status) VALUES
  ('MINI-GATE-01', 1, '小程序核验端', 1, 4, 1),
- ('MINI-GATE-02', 2, '小程序核验端', 3, 4, 1);
+ ('WEB-VERIFY-01', 1, '网页核验终端', 1, 4, 1),
+ ('MINI-GATE-02', 2, '小程序核验端', 3, 4, 1),
+ ('WEB-VERIFY-02', 2, '网页核验终端', 3, 4, 1);

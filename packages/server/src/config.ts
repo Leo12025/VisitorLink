@@ -1,9 +1,26 @@
 import * as dotenv from 'dotenv';
 dotenv.config();
 
+const isProd = process.env.NODE_ENV === 'production';
+const DEV_JWT_SECRET = 'visitorlink-LOCAL-DEV-ONLY-change-me-2026';
+
+function secret(envName: string, devValue: string): string {
+  const value = process.env[envName];
+  if (value) return value;
+  if (isProd) throw new Error(`生产环境必须设置 ${envName}`);
+  console.warn(`[config] 警告：${envName} 未设置，使用本地开发专用值，切勿用于生产`);
+  return devValue;
+}
+
 export const config = {
   port: Number(process.env.PORT || 3000),
-  jwtSecret: process.env.JWT_SECRET || 'visitorlink-dev-secret-2026',
+  isProd,
+  jwtSecret: secret('JWT_SECRET', DEV_JWT_SECRET),
+  platform: {
+    user: process.env.PLATFORM_ADMIN_USER || 'admin',
+    // 生产必须通过 PLATFORM_ADMIN_PASSWORD 设置；开发环境给出明确提示的默认值
+    password: process.env.PLATFORM_ADMIN_PASSWORD || (isProd ? (() => { throw new Error('生产环境必须设置 PLATFORM_ADMIN_PASSWORD'); })() : 'VisitorLink@2026!'),
+  },
   db: {
     host: process.env.DB_HOST || '127.0.0.1',
     port: Number(process.env.DB_PORT || 3306),
@@ -14,4 +31,6 @@ export const config = {
   redisEnabled: process.env.REDIS_ENABLED === 'true',
   redisUrl: process.env.REDIS_URL || 'redis://127.0.0.1:6379',
   passTtlSec: 60,
+  // 数字码防暴破：同一租户+客户端 5 次失败锁定 15 分钟
+  verify: { maxFailures: 5, lockMinutes: 15 },
 };

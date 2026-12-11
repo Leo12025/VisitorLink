@@ -1,8 +1,10 @@
-import { Body, Controller, Get, Param, Post, Put } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Put, UseGuards } from '@nestjs/common';
 import { db } from '../common/db';
 import { bizError } from '../common/response';
+import { PlatformGuard } from '../common/guards';
 
 @Controller('api/v1/platform')
+@UseGuards(PlatformGuard)
 export class PlatformController {
   @Get('tenants')
   async list() {

@@ -9,6 +9,8 @@ const err = ref('');
 const scanning = ref(false);
 let scanner: Html5Qrcode | null = null;
 let lastAt = 0;
+let audioCtx: any = null;
+let clearTimer: any = null;
 
 async function verify(payload: any) {
   err.value = '';
@@ -18,8 +20,12 @@ async function verify(payload: any) {
     });
     result.value = r;
     beep(r.pass);
-    setTimeout(() => { result.value = null; }, 6000);
-  } catch (e: any) { err.value = e.message; }
+    if (clearTimer) clearTimeout(clearTimer);
+    clearTimer = setTimeout(() => { result.value = null; }, 6000);
+  } catch (e: any) {
+    err.value = e.message?.includes('权限') || e.message?.includes('403') || String(e.message).includes('无权限')
+      ? '核验需门岗/管理员账号，请先到首页登录对应账号' : e.message;
+  }
 }
 function verifyDigital() {
   if (!/^\d{6}$/.test(digital.value)) { err.value = '请输入 6 位数字码'; return; }
@@ -30,7 +36,9 @@ function verifyDigital() {
 function beep(pass: boolean) {
   try {
     const Ctx = (window as any).AudioContext || (window as any).webkitAudioContext;
-    const ctx = new Ctx();
+    if (!audioCtx) audioCtx = new Ctx();
+    const ctx = audioCtx;
+    if (ctx.state === 'suspended') ctx.resume();
     const osc = ctx.createOscillator(); const gain = ctx.createGain();
     osc.connect(gain); gain.connect(ctx.destination);
     osc.frequency.value = pass ? 880 : 220;

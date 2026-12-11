@@ -16,11 +16,11 @@ function assert(cond, msg) {
 }
 
 (async () => {
-  const t1 = await api('/api/v1/auth/admin-login', { method: 'POST', body: { tenantCode: 'shiyan', phone: '13800000001' } });
+  const t1 = await api('/api/v1/auth/admin-login', { method: 'POST', body: { tenantCode: 'shiyan', phone: '13800000001', password: 'Admin@123456' } });
   assert(t1.code === 0 && t1.data.token, '租户1管理员登录');
   const a = t1.data.token;
 
-  const t2 = await api('/api/v1/auth/admin-login', { method: 'POST', body: { tenantCode: 'sanzHong', phone: '13900000001' } });
+  const t2 = await api('/api/v1/auth/admin-login', { method: 'POST', body: { tenantCode: 'sanzHong', phone: '13900000001', password: 'Admin@123456' } });
   assert(t2.code === 0 && t2.data.token, '租户2管理员登录');
   const b = t2.data.token;
 

@@ -15,6 +15,8 @@
 ```bash
 npm install
 npm run db:migrate   # 建库建表
+npm run db:migrate   # 再次执行会跳过已存在表
+mysql -u root -proot < database/migrations/002_security.sql   # 安全加固迁移
 npm run db:seed      # 种子数据（两所学校、人员、区域、码物料）
 npm run dev:server   # API http://localhost:3000
 npm run dev:admin    # 管理后台 http://localhost:5173
@@ -33,10 +35,14 @@ REDIS_ENABLED=true REDIS_URL=redis://127.0.0.1:6379 npm run dev:server
 
 ## 演示账号
 
-| 学校 | 编码 | 管理手机号 |
-| --- | --- | --- |
-| 实验小学 | `shiyan` | 13800000001 |
-| 第三初级中学 | `sanzHong` | 13900000001 |
+| 学校 | 编码 | 管理手机号 | 密码 |
+| --- | --- | --- | --- |
+| 实验小学 | `shiyan` | 13800000001 | `Admin@123456` |
+| 第三初级中学 | `sanzHong` | 13900000001 | `Admin@123456` |
+
+平台管理员：`admin` / `VisitorLink@2026!`（管理后台→租户管理→平台账号登录）
+
+> 生产环境必须设置 `JWT_SECRET` 与 `PLATFORM_ADMIN_PASSWORD`，否则服务拒绝启动。
 
 ## 核心流程
 
@@ -50,7 +56,8 @@ REDIS_ENABLED=true REDIS_URL=redis://127.0.0.1:6379 npm run dev:server
 ## 冒烟测试
 
 ```bash
-node scripts/smoke.js
+node scripts/smoke.js             # 功能冒烟（15 项）
+node scripts/security-test.js     # 安全回归（22 项，覆盖匿名建租户/伪造JWT/无密码登录/伪造回调/越权等）
 ```
 
 覆盖：登录、租户隔离、专属码生成与解析、审批、双通道核验、未成年人监护人校验、码物料、看板。
