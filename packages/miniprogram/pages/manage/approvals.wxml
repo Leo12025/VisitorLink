@@ -1,0 +1,13 @@
+<view class="container">
+  <view class="card">
+    <view class="title">审批待办</view>
+    <view wx:for="{{list}}" wx:key="id" class="card">
+      <view class="row"><text>访客</text><text>{{item.visitor_name}}</text></view>
+      <view class="row"><text>手机号</text><text>{{item.visitor_phone}}</text></view>
+      <view class="row"><text>事由</text><text>{{item.reason}}</text></view>
+      <view class="btn primary" bindtap="approve" data-id="{{item.id}}">通过</view>
+      <view class="btn ghost" bindtap="reject" data-id="{{item.id}}">驳回</view>
+    </view>
+    <view wx:if="{{list.length === 0}}" class="sub">暂无待办</view>
+  </view>
+</view>

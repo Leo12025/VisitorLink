@@ -1,0 +1,140 @@
+import { Body, Controller, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { db } from '../common/db';
+import { JwtGuard, Roles, RolesGuard } from '../common/guards';
+import { bizError } from '../common/response';
+import { hmac, randomSecret } from '../common/crypto';
+import { getGateway } from '../channels/channel.gateway';
+
+const STATUS = { DRAFT: 0, PENDING: 1, READY: 2, ACTIVE: 3, DONE: 4, CANCELLED: 5, REJECTED: 6 };
+
+@Controller('api/v1')
+@UseGuards(JwtGuard, RolesGuard)
+export class InvitationController {
+  @Post('invitations')
+  @Roles(1, 3)
+  async create(@Req() req: any, @Body() body: any) {
+    const code = 'INV' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 6).toUpperCase();
+    const now = new Date();
+    const start = body.startTime ? new Date(body.startTime) : now;
+    const end = body.endTime ? new Date(body.endTime) : new Date(now.getTime() + 2 * 3600e3);
+    const needApproval = body.needApproval === undefined ? 1 : (body.needApproval ? 1 : 0);
+    const status = needApproval ? STATUS.PENDING : STATUS.READY;
+
+    await db.execute(
+      `INSERT INTO invitation
+        (tenant_id, code, dedicated_secret, source, inviter_id, visitor_name, visitor_phone,
+         area_id, reason, start_time, end_time, need_approval, status, is_minor)
+       VALUES (:tenantId, :code, :secret, 1, :inviter, :visitorName, :visitorPhone,
+         :areaId, :reason, :start, :end, :needApproval, :status, :isMinor)`,
+      { code, secret: randomSecret(16), inviter: req.user.userId, visitorName: body.visitorName,
+        visitorPhone: body.visitorPhone, areaId: body.areaId || null, reason: body.reason || '',
+        start, end, needApproval, status, isMinor: body.isMinor ? 1 : 0 }
+    );
+    const rows: any[] = await db.query('SELECT * FROM invitation WHERE tenant_id = :tenantId AND code = :code', { code });
+    const inv = rows[0];
+
+    if (needApproval) {
+      await db.execute(
+        'INSERT INTO approval (tenant_id, invitation_id, level, approver_id, result) VALUES (:tenantId, :invId, 1, :approver, 0)',
+        { invId: inv.id, approver: req.user.userId }
+      );
+      // 渠道审批待办（按租户已配置渠道推送）
+      const channels: any[] = await db.query('SELECT channel_type, approval_enabled FROM channel_credential WHERE tenant_id = :tenantId AND enabled = 1 AND approval_enabled = 1', {});
+      for (const ch of channels) {
+        const ext = await getGateway(ch.channel_type).createApprovalTodo(String(req.user.userId), inv.id, req.user.tenantId);
+        await db.execute('UPDATE approval SET channel_type = :ct, external_id = :ext WHERE tenant_id = :tenantId AND invitation_id = :invId', { ct: ch.channel_type, ext });
+      }
+    }
+    return inv;
+  }
+
+  @Get('invitations/mine')
+  async mine(@Req() req: any, @Query() q: any) {
+    return db.query('SELECT * FROM invitation WHERE tenant_id = :tenantId AND inviter_id = :uid ORDER BY created_at DESC LIMIT 100', { uid: req.user.userId });
+  }
+
+  @Get('invitations/invited')
+  async invited(@Req() req: any) {
+    const person: any[] = await db.query('SELECT phone FROM person WHERE tenant_id = :tenantId AND id = :uid', { uid: req.user.userId });
+    return db.query('SELECT * FROM invitation WHERE tenant_id = :tenantId AND visitor_phone = :phone ORDER BY created_at DESC LIMIT 100', { phone: person[0]?.phone });
+  }
+
+  @Post('invitations/:id/cancel')
+  async cancel(@Req() req: any, @Param('id') id: string) {
+    const rows: any[] = await db.query('SELECT status FROM invitation WHERE tenant_id = :tenantId AND id = :id', { id });
+    if (!rows.length) bizError('邀约不存在', 40400);
+    if (![STATUS.PENDING, STATUS.READY].includes(rows[0].status)) bizError('当前状态不可撤销', 40900);
+    await db.execute('UPDATE invitation SET status = :s WHERE tenant_id = :tenantId AND id = :id', { id, s: STATUS.CANCELLED });
+    return { ok: true };
+  }
+
+  /** 单次邀约专属码：scene 直达该邀约，需手机号匹配 */
+  @Get('invitations/:id/dedicated-code')
+  async dedicatedCode(@Req() req: any, @Param('id') id: string) {
+    const rows: any[] = await db.query('SELECT * FROM invitation WHERE tenant_id = :tenantId AND id = :id', { id });
+    if (!rows.length) bizError('邀约不存在', 40400);
+    const inv = rows[0];
+    const payload = `single:${req.user.tenantId}:${inv.code}`;
+    const sign = hmac(inv.dedicated_secret || '', payload);
+    const scene = Buffer.from(`${payload}:${sign}`).toString('base64url');
+    return { scene, path: 'pages/visitor/invitation', invitationCode: inv.code };
+  }
+
+  @Post('invitations/:id/dedicated-code/reset')
+  async resetDedicated(@Param('id') id: string) {
+    const secret = randomSecret(16);
+    await db.execute('UPDATE invitation SET dedicated_secret = :secret WHERE tenant_id = :tenantId AND id = :id', { id, secret });
+    return { ok: true };
+  }
+
+  @Get('invitations/resolve')
+  async resolve(@Query('scene') scene: string) {
+    const raw = Buffer.from(scene, 'base64url').toString('utf8');
+    const parts = raw.split(':');
+    const sign = parts.pop();
+    const [type, tenantId, invitationCode] = parts;
+    if (type !== 'single') bizError('无效的专属码');
+    const rows: any[] = await db.platformQuery('SELECT * FROM invitation WHERE code = ? AND tenant_id = ?', [invitationCode, tenantId]);
+    if (!rows.length) bizError('邀约不存在', 40400);
+    if (hmac(rows[0].dedicated_secret || '', `single:${tenantId}:${invitationCode}`) !== sign) bizError('专属码签名无效');
+    if ([STATUS.CANCELLED, STATUS.REJECTED, STATUS.DONE].includes(rows[0].status)) bizError('邀约已失效', 40900);
+    return { tenantId: Number(tenantId), invitation: rows[0] };
+  }
+
+  /** 自助登记：支持未成年人由监护人协助 */
+  @Post('visits/self-register')
+  async selfRegister(@Body() body: any) {
+    const isMinor = body.isMinor ? 1 : 0;
+    if (isMinor && (!body.guardianName || !body.guardianPhone || !body.guardianRelation)) {
+      bizError('未成年人需填写监护人姓名、手机号与关系');
+    }
+    const rule: any[] = await db.query('SELECT self_register_enabled, self_register_need_approval FROM rule WHERE tenant_id = :tenantId AND scope = "tenant"', {});
+    if (rule.length && !rule[0].self_register_enabled) bizError('本学校未开放自助登记', 40300);
+
+    const now = new Date();
+    const start = body.startTime ? new Date(body.startTime) : now;
+    const end = body.endTime ? new Date(body.endTime) : new Date(now.getTime() + 2 * 3600e3);
+    const needApproval = rule.length ? rule[0].self_register_need_approval : 1;
+    const code = 'SELF' + Date.now().toString(36).toUpperCase();
+    await db.execute(
+      `INSERT INTO invitation
+        (tenant_id, code, dedicated_secret, source, scene_id, visitor_name, visitor_phone,
+         is_minor, guardian_name, guardian_relation, area_id, reason, start_time, end_time, need_approval, status)
+       VALUES (:tenantId, :code, :secret, 2, :sceneId, :visitorName, :visitorPhone,
+         :isMinor, :guardianName, :guardianRelation, :areaId, :reason, :start, :end, :needApproval, :status)`,
+      { code, secret: randomSecret(16), sceneId: body.sceneId || 'gate', visitorName: body.visitorName,
+        visitorPhone: body.visitorPhone, isMinor, guardianName: body.guardianName || null,
+        guardianRelation: body.guardianRelation || null, areaId: body.areaId || null,
+        reason: body.reason || '自助登记', start, end, needApproval, status: needApproval ? STATUS.PENDING : STATUS.READY }
+    );
+    const rows: any[] = await db.query('SELECT * FROM invitation WHERE tenant_id = :tenantId AND code = :code', { code });
+    return rows[0];
+  }
+
+  @Post('visits/:id/checkout')
+  async checkout(@Param('id') id: string) {
+    await db.execute('UPDATE invitation SET status = :s WHERE tenant_id = :tenantId AND id = :id', { id, s: STATUS.DONE });
+    await db.execute('UPDATE pass_token SET status = 3 WHERE tenant_id = :tenantId AND invitation_id = :id', { id });
+    return { ok: true };
+  }
+}

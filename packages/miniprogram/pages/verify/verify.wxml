@@ -1,0 +1,16 @@
+<view class="container">
+  <view class="card">
+    <view class="title">门岗核验</view>
+    <view class="sub">二维码或 6 位数字码双通道核验</view>
+    <view class="btn primary" bindtap="scan">扫描访客二维码</view>
+    <view class="label" style="margin-top:24rpx">或手动输入 6 位数字码</view>
+    <input class="input" bindinput="onCode" maxlength="6" placeholder="6 位数字码" />
+    <view class="btn" bindtap="verify">核验</view>
+    <view wx:if="{{result}}" class="card" style="margin-top:24rpx;background:{{result.pass ? '#f0fdfa' : '#fef2f2'}}">
+      <view class="big">{{result.pass ? '✓ 放行' : '✗ 拒绝'}}</view>
+      <view class="row"><text>访客</text><text>{{result.personName || '-'}}</text></view>
+      <view class="row"><text>原因</text><text>{{result.reason || '正常'}}</text></view>
+      <view wx:if="{{result.note}}" class="sub">{{result.note}}</view>
+    </view>
+  </view>
+</view>

@@ -1,0 +1,24 @@
+<view class="container">
+  <view class="card">
+    <view class="title">自助登记来访</view>
+    <view class="sub">访客通 ｜ 未成年人需由监护人协助填写</view>
+    <view class="label">访客姓名</view>
+    <input class="input" bindinput="bind" data-k="visitorName" placeholder="请输入姓名" />
+    <view class="label">访客手机号</view>
+    <input class="input" bindinput="bind" data-k="visitorPhone" placeholder="请输入手机号" />
+    <view class="row"><text>是否未成年人</text><switch checked="{{form.isMinor}}" bindchange="toggleMinor" /></view>
+    <block wx:if="{{form.isMinor}}">
+      <view class="label">监护人姓名</view>
+      <input class="input" bindinput="bind" data-k="guardianName" placeholder="监护人姓名" />
+      <view class="label">监护人手机号</view>
+      <input class="input" bindinput="bind" data-k="guardianPhone" placeholder="监护人手机号" />
+      <view class="label">与访客关系</view>
+      <picker range="{{relations}}" bindchange="onRelation"><view class="input">{{form.guardianRelation || '请选择关系'}}</view></picker>
+    </block>
+    <view class="label">来访事由</view>
+    <input class="input" bindinput="bind" data-k="reason" placeholder="如：家长会、送材料" />
+    <view class="label">登记入口</view>
+    <input class="input" value="{{form.sceneId}}" disabled />
+    <view class="btn primary" bindtap="submit">提交登记</view>
+  </view>
+</view>

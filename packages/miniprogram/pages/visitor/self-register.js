@@ -1,0 +1,26 @@
+const app = getApp();
+Page({
+  data: {
+    form: { visitorName: '', visitorPhone: '', isMinor: false, guardianName: '', guardianPhone: '', guardianRelation: '', reason: '', sceneId: 'gate' },
+    relations: ['父亲', '母亲', '祖父母', '其他监护人'],
+  },
+  onLoad(options) {
+    if (options.scene) this.setData({ 'form.sceneId': decodeURIComponent(options.scene).split(':').pop() || 'gate' });
+  },
+  bind(e) { this.setData({ [`form.${e.currentTarget.dataset.k}`]: e.detail.value }); },
+  toggleMinor(e) { this.setData({ 'form.isMinor': e.detail.value }); },
+  onRelation(e) { this.setData({ 'form.guardianRelation': this.data.relations[e.detail.value] }); },
+  async submit() {
+    const f = this.data.form;
+    if (!f.visitorName || !f.visitorPhone) return wx.showToast({ icon: 'none', title: '请填写姓名和手机号' });
+    try {
+      const r = await app.request('/visits/self-register', 'POST', {
+        ...f,
+        startTime: new Date().toISOString(),
+        endTime: new Date(Date.now() + 2 * 3600e3).toISOString(),
+      });
+      wx.showToast({ title: '登记成功' });
+      wx.navigateTo({ url: `/pages/pass/pass?invitationId=${r.id}` });
+    } catch (e) { wx.showToast({ icon: 'none', title: e.message }); }
+  },
+});

@@ -1,0 +1,71 @@
+# 访客通 VisitorLink v3.0
+
+多租户校园访客治理平台。一款小程序承载访客 / 邀约 / 管理三端，网页管理平台，支持钉钉 / 企业微信按租户独立对接，固定邀约码、多 sceneId 固定访客码、单次邀约专属码、动态验证码（二维码 + 6 位数字码）。
+
+> 完整设计与决策见 [访客通-开发文档.md](./访客通-开发文档.md)
+
+## 环境
+
+- Node.js 22 / npm 10
+- MySQL 8.4（本地演示账号 root/root）
+- Redis 可选（默认关闭，走 MySQL 兜底）
+
+## 启动
+
+```bash
+npm install
+npm run db:migrate   # 建库建表
+npm run db:seed      # 种子数据（两所学校、人员、区域、码物料）
+npm run dev:server   # API http://localhost:3000
+npm run dev:admin    # 管理后台 http://localhost:5173
+```
+
+启用 Redis（可选）：
+
+```bash
+REDIS_ENABLED=true REDIS_URL=redis://127.0.0.1:6379 npm run dev:server
+```
+
+小程序：用微信开发者工具打开 `packages/miniprogram`，在 `app.js` 中把 `baseUrl` 改为可访问的 API 地址。
+
+## 演示账号
+
+| 学校 | 编码 | 管理手机号 |
+| --- | --- | --- |
+| 实验小学 | `shiyan` | 13800000001 |
+| 第三初级中学 | `sanzHong` | 13900000001 |
+
+## 核心流程
+
+1. 登录 → 创建邀约（或访客自助登记，未成年人由监护人协助填写）
+2. 生成单次邀约专属码（scene 扫码直达）
+3. 审批（站内或钉钉/企微待办，回调幂等）
+4. 访客领取动态凭证（二维码 + 6 位数字码，60 秒刷新）
+5. 门岗核验（二维码/数字码双通道，服务端判定人、时、地、码）
+6. 签离归档，台账留痕
+
+## 冒烟测试
+
+```bash
+node scripts/smoke.js
+```
+
+覆盖：登录、租户隔离、专属码生成与解析、审批、双通道核验、未成年人监护人校验、码物料、看板。
+
+## 目录
+
+```
+database/migrations/001_init.sql   MySQL 8.4 建表
+database/seed.sql                  种子数据
+packages/server                    NestJS 后端
+packages/admin                     Vue3 + Element Plus 管理平台
+packages/miniprogram               微信小程序（三端）
+scripts/smoke.js                   冒烟测试
+```
+
+## 说明
+
+- 共享库 + `tenant_id` 行级隔离：`db.query/execute` 强制要求 SQL 含 `:tenantId`，由 TenantContext 自动注入，前端传参不可覆盖；平台级操作走独立的 `platformQuery`。
+- 凭证存储通过 `PassStore` 抽象切换 Redis / MySQL，两种模式核验行为一致。
+- 渠道网关 `ChannelGateway` 已抽象钉钉 / 企微 / 小程序，未配置真实凭据时使用可识别的 Stub 适配器，便于本地跑通。
+- 闸机 / 门禁与人脸仅预留接口与数据结构，本期人工核验放行。

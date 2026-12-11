@@ -1,0 +1,16 @@
+<view class="container">
+  <view class="card">
+    <view class="title">我的邀请</view>
+    <view wx:if="{{loading}}" class="sub">加载中...</view>
+    <view wx:for="{{invitations}}" wx:key="id" class="card">
+      <view class="row"><text>访客</text><text>{{item.visitor_name}}</text></view>
+      <view class="row"><text>事由</text><text>{{item.reason}}</text></view>
+      <view class="row"><text>时段</text><text>{{item.start_time}} ~ {{item.end_time}}</text></view>
+      <view class="row"><text>来源</text><text class="tag">{{item.source === 2 ? '自助登记' : '受邀'}}</text></view>
+      <view wx:if="{{item.status === 2 || item.status === 3}}" class="btn primary" bindtap="openDedicated" data-id="{{item.id}}">查看通行码</view>
+    </view>
+    <view wx:if="{{!loading && invitations.length === 0}}" class="sub">暂无邀请，可自助登记来访</view>
+    <view class="btn" bindtap="go" data-url="/pages/visitor/self-register">自助登记来访</view>
+    <view class="btn ghost" bindtap="go" data-url="/pages/verify/verify">门岗核验入口</view>
+  </view>
+</view>

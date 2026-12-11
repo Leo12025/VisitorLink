@@ -1,0 +1,237 @@
+<script setup lang="ts">
+import { ref, onMounted, computed } from 'vue';
+import { ElMessage } from 'element-plus';
+import api from './api';
+
+const token = ref(localStorage.getItem('vl_token') || '');
+const login = ref({ tenantCode: 'shiyan', phone: '13800000001' });
+const menu = ref('dashboard');
+const dashboard = ref<any>({});
+const invitations = ref<any[]>([]);
+const approvals = ref<any[]>([]);
+const codes = ref<any[]>([]);
+const logs = ref<any[]>([]);
+const rules = ref<any>({});
+const channels = ref<any[]>([]);
+const tenants = ref<any[]>([]);
+const channelForm = ref({ channelType: 'dingtalk', corpId: '', appKey: '', appSecret: '', agentId: '', approvalEnabled: true });
+const newCode = ref({ sceneId: '', sceneName: '' });
+
+const menus = [
+  { key: 'dashboard', label: '概览', icon: '📊' },
+  { key: 'invitations', label: '邀约与登记', icon: '📋' },
+  { key: 'approvals', label: '审批待办', icon: '✅' },
+  { key: 'codes', label: '码物料', icon: '🔳' },
+  { key: 'channels', label: '渠道对接', icon: '🔗' },
+  { key: 'rules', label: '规则配置', icon: '⚙️' },
+  { key: 'logs', label: '通行台账', icon: '📖' },
+  { key: 'tenants', label: '租户管理', icon: '🏫' },
+];
+const title = computed(() => menus.find((m) => m.key === menu.value)?.label || '');
+
+async function load() {
+  try {
+    if (!token.value) return;
+    const [d, i, a, c, l, r, ch] = await Promise.all([
+      api.get('/admin/dashboard'), api.get('/admin/invitations'), api.get('/approvals/pending'),
+      api.get('/admin/entry-codes'), api.get('/admin/logs'), api.get('/admin/rules'), api.get('/admin/channels'),
+    ]);
+    dashboard.value = d; invitations.value = i; approvals.value = a; codes.value = c;
+    logs.value = l; rules.value = r || {}; channels.value = ch;
+  } catch (e: any) { ElMessage.error(e.message); }
+}
+async function loadTenants() { tenants.value = await api.get('/platform/tenants'); }
+onMounted(async () => { if (token.value) await load(); await loadTenants(); });
+
+async function doLogin() {
+  try {
+    const r = await api.post('/auth/admin-login', login.value);
+    token.value = r.token; localStorage.setItem('vl_token', r.token);
+    ElMessage.success('登录成功'); await load();
+  } catch (e: any) { ElMessage.error(e.message); }
+}
+function logout() { token.value = ''; localStorage.removeItem('vl_token'); }
+
+async function approve(id: number) { await api.post(`/approvals/${id}/approve`, {}); ElMessage.success('已通过'); await load(); }
+async function reject(id: number) { await api.post(`/approvals/${id}/reject`, { comment: '不合适' }); ElMessage.success('已驳回'); await load(); }
+async function resetCode(id: number) { await api.post(`/admin/entry-codes/${id}/reset`, {}); ElMessage.success('已重置，旧码失效'); await load(); }
+async function addCode() { await api.post('/admin/entry-codes', newCode.value); newCode.value = { sceneId: '', sceneName: '' }; ElMessage.success('已新增访客码'); await load(); }
+async function saveRules() { await api.put('/admin/rules', rules.value); ElMessage.success('规则已保存'); }
+async function saveChannel() { await api.put('/admin/channels', channelForm.value); ElMessage.success('渠道凭据已保存'); await load(); }
+async function toggleTenant(t: any) { await api.put(`/platform/tenants/${t.id}/status`, { status: t.status ? 0 : 1 }); await loadTenants(); }
+
+const statusText: any = { 0: '草稿', 1: '待审批', 2: '待生效', 3: '生效中', 4: '已完成', 5: '已取消', 6: '已驳回' };
+</script>
+
+<template>
+  <div v-if="!token" class="login-page">
+    <div class="login-card">
+      <div class="logo">访</div>
+      <h1>访客通 · 管理平台</h1>
+      <p>一码通行 · 安心到访</p>
+      <el-form label-width="80px">
+        <el-form-item label="学校编码"><el-input v-model="login.tenantCode" placeholder="shiyan" /></el-form-item>
+        <el-form-item label="手机号"><el-input v-model="login.phone" placeholder="13800000001" /></el-form-item>
+        <el-button type="primary" style="width:100%" @click="doLogin">登录</el-button>
+      </el-form>
+      <div class="hint">演示账号：shiyan / 13800000001 或 sanzHong / 13900000001</div>
+    </div>
+  </div>
+
+  <el-container v-else class="layout">
+    <el-aside width="220px" class="aside">
+      <div class="brand"><span class="logo sm">访</span> 访客通</div>
+      <div class="slogan">一码通行 · 安心到访</div>
+      <el-menu :default-active="menu" @select="menu = $event" class="nav">
+        <el-menu-item v-for="m in menus" :key="m.key" :index="m.key">
+          <span>{{ m.icon }}</span><span style="margin-left:8px">{{ m.label }}</span>
+        </el-menu-item>
+      </el-menu>
+    </el-aside>
+    <el-container>
+      <el-header class="header"><b>{{ title }}</b><el-button size="small" @click="logout">退出登录</el-button></el-header>
+      <el-main>
+        <div v-if="menu === 'dashboard'">
+          <el-row :gutter="16">
+            <el-col :span="6"><el-card><div class="stat"><div class="num">{{ dashboard.total || 0 }}</div><div class="lbl">累计来访</div></div></el-card></el-col>
+            <el-col :span="6"><el-card><div class="stat"><div class="num">{{ dashboard.today || 0 }}</div><div class="lbl">今日登记</div></div></el-card></el-col>
+            <el-col :span="6"><el-card><div class="stat"><div class="num">{{ dashboard.pending || 0 }}</div><div class="lbl">待审批</div></div></el-card></el-col>
+            <el-col :span="6"><el-card><div class="stat"><div class="num">{{ dashboard.passed || 0 }}</div><div class="lbl">核验放行</div></div></el-card></el-col>
+          </el-row>
+          <el-card style="margin-top:16px"><template #header>快速入口</template>
+            <el-button @click="menu='invitations'">查看邀约</el-button>
+            <el-button @click="menu='approvals'">处理审批</el-button>
+            <el-button @click="menu='codes'">码物料下载</el-button>
+          </el-card>
+        </div>
+
+        <el-card v-else-if="menu === 'invitations'">
+          <template #header>邀约与自助登记</template>
+          <el-table :data="invitations" border size="small">
+            <el-table-column prop="code" label="编号" width="150" />
+            <el-table-column prop="visitor_name" label="访客" />
+            <el-table-column prop="visitor_phone" label="手机号" />
+            <el-table-column label="来源"><template #default="{row}">{{ row.source === 2 ? '自助登记' : '教职工邀约' }}</template></el-table-column>
+            <el-table-column label="状态"><template #default="{row}">{{ statusText[row.status] }}</template></el-table-column>
+            <el-table-column prop="reason" label="事由" />
+            <el-table-column prop="created_at" label="创建时间" width="180" />
+          </el-table>
+        </el-card>
+
+        <el-card v-else-if="menu === 'approvals'">
+          <template #header>审批待办</template>
+          <el-table :data="approvals" border size="small">
+            <el-table-column prop="visitor_name" label="访客" />
+            <el-table-column prop="visitor_phone" label="手机号" />
+            <el-table-column prop="reason" label="事由" />
+            <el-table-column prop="created_at" label="提交时间" width="180" />
+            <el-table-column label="操作" width="160">
+              <template #default="{row}">
+                <el-button size="small" type="primary" @click="approve(row.id)">通过</el-button>
+                <el-button size="small" type="danger" @click="reject(row.id)">驳回</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </el-card>
+
+        <el-card v-else-if="menu === 'codes'">
+          <template #header>固定码物料（可下载打印）</template>
+          <el-table :data="codes" border size="small">
+            <el-table-column label="类型"><template #default="{row}">{{ row.code_type === 1 ? '固定邀约码' : '固定访客码' }}</template></el-table-column>
+            <el-table-column prop="scene_name" label="入口名称" />
+            <el-table-column prop="scene_id" label="sceneId" />
+            <el-table-column prop="scan_count" label="扫码次数" />
+            <el-table-column label="scene（用于生成物料）"><template #default="{row}"><code class="scene">{{ row.scene }}</code></template></el-table-column>
+            <el-table-column label="操作" width="100"><template #default="{row}"><el-button size="small" @click="resetCode(row.id)">重置</el-button></template></el-table-column>
+          </el-table>
+          <div class="form-row">
+            <el-input v-model="newCode.sceneId" placeholder="sceneId，如 reception2" style="width:200px" />
+            <el-input v-model="newCode.sceneName" placeholder="入口名称" style="width:200px" />
+            <el-button type="primary" @click="addCode">新增访客码</el-button>
+          </div>
+        </el-card>
+
+        <el-card v-else-if="menu === 'channels'">
+          <template #header>钉钉 / 企业微信对接（租户独立）</template>
+          <el-form :model="channelForm" label-width="120px" style="max-width:600px">
+            <el-form-item label="渠道"><el-select v-model="channelForm.channelType"><el-option label="钉钉" value="dingtalk" /><el-option label="企业微信" value="wecom" /></el-select></el-form-item>
+            <el-form-item label="CorpId"><el-input v-model="channelForm.corpId" /></el-form-item>
+            <el-form-item label="AppKey"><el-input v-model="channelForm.appKey" /></el-form-item>
+            <el-form-item label="AppSecret"><el-input v-model="channelForm.appSecret" type="password" show-password /></el-form-item>
+            <el-form-item label="AgentId"><el-input v-model="channelForm.agentId" /></el-form-item>
+            <el-form-item label="审批模块"><el-switch v-model="channelForm.approvalEnabled" /></el-form-item>
+            <el-form-item><el-button type="primary" @click="saveChannel">保存凭据</el-button></el-form-item>
+          </el-form>
+          <el-table :data="channels" border size="small">
+            <el-table-column prop="channel_type" label="渠道" />
+            <el-table-column prop="corp_id" label="CorpId" />
+            <el-table-column prop="agent_id" label="AgentId" />
+            <el-table-column label="审批"><template #default="{row}">{{ row.approval_enabled ? '已启用' : '未启用' }}</template></el-table-column>
+          </el-table>
+        </el-card>
+
+        <el-card v-else-if="menu === 'rules'">
+          <template #header>审批与自助登记规则</template>
+          <el-form :model="rules" label-width="200px" style="max-width:560px">
+            <el-form-item label="来访人数上限"><el-input-number v-model="rules.max_count" :min="1" /></el-form-item>
+            <el-form-item label="最长天数"><el-input-number v-model="rules.max_days" :min="1" /></el-form-item>
+            <el-form-item label="需要审批"><el-switch v-model="rules.need_approval" :active-value="1" :inactive-value="0" /></el-form-item>
+            <el-form-item label="开放自助登记"><el-switch v-model="rules.self_register_enabled" :active-value="1" :inactive-value="0" /></el-form-item>
+            <el-form-item label="自助登记需审批"><el-switch v-model="rules.self_register_need_approval" :active-value="1" :inactive-value="0" /></el-form-item>
+            <el-form-item><el-button type="primary" @click="saveRules">保存规则</el-button></el-form-item>
+          </el-form>
+        </el-card>
+
+        <el-card v-else-if="menu === 'logs'">
+          <template #header>通行台账</template>
+          <el-table :data="logs" border size="small">
+            <el-table-column prop="id" label="ID" width="70" />
+            <el-table-column prop="person_id" label="人员ID" />
+            <el-table-column prop="device_id" label="核验端" />
+            <el-table-column label="方式"><template #default="{row}">{{ row.method === 2 ? '数字码' : '二维码' }}</template></el-table-column>
+            <el-table-column label="结果"><template #default="{row}">{{ row.result === 1 ? '放行' : '拒绝' }}</template></el-table-column>
+            <el-table-column prop="reason" label="说明" />
+            <el-table-column prop="created_at" label="时间" width="180" />
+          </el-table>
+        </el-card>
+
+        <el-card v-else-if="menu === 'tenants'">
+          <template #header>租户（学校）管理</template>
+          <el-table :data="tenants" border size="small">
+            <el-table-column prop="id" label="ID" width="70" />
+            <el-table-column prop="name" label="学校" />
+            <el-table-column prop="code" label="编码" />
+            <el-table-column prop="brand_color" label="品牌色" />
+            <el-table-column label="状态"><template #default="{row}">{{ row.status ? '正常' : '停用' }}</template></el-table-column>
+            <el-table-column label="操作"><template #default="{row}"><el-button size="small" @click="toggleTenant(row)">{{ row.status ? '停用' : '启用' }}</el-button></template></el-table-column>
+          </el-table>
+        </el-card>
+      </el-main>
+    </el-container>
+  </el-container>
+</template>
+
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: #1f2937; }
+.login-page { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: linear-gradient(120deg,#16324f,#0f5f5c); }
+.login-card { width: 380px; background: #fff; border-radius: 16px; padding: 32px; text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,.25); }
+.login-card h1 { font-size: 20px; margin: 16px 0 4px; }
+.login-card p { color: #6b7280; font-size: 13px; margin-bottom: 24px; }
+.hint { font-size: 12px; color: #9ca3af; margin-top: 14px; }
+.logo { width: 52px; height: 52px; border-radius: 14px; background: #0f5f5c; color: #fff; font-size: 26px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; }
+.logo.sm { width: 32px; height: 32px; font-size: 16px; border-radius: 8px; }
+.layout { min-height: 100vh; }
+.aside { background: #16324f; color: #fff; padding: 18px 12px; }
+.brand { font-size: 18px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.slogan { font-size: 11px; color: #93c5fd; margin: 8px 0 18px 4px; }
+.nav { background: transparent !important; border-right: none !important; }
+.nav .el-menu-item { color: #cbd5e1 !important; }
+.nav .el-menu-item.is-active { background: rgba(20,184,166,.25) !important; color: #fff !important; }
+.header { background: #fff; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center; justify-content: space-between; }
+.stat { text-align: center; padding: 10px 0; }
+.stat .num { font-size: 28px; font-weight: 700; color: #0f5f5c; }
+.stat .lbl { font-size: 12px; color: #6b7280; }
+.scene { font-size: 11px; word-break: break-all; }
+.form-row { display: flex; gap: 10px; margin-top: 16px; }
+</style>

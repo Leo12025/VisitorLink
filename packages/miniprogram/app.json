@@ -1,0 +1,29 @@
+{
+  "pages": [
+    "pages/index/index",
+    "pages/visitor/index",
+    "pages/visitor/self-register",
+    "pages/visitor/invitation",
+    "pages/pass/pass",
+    "pages/verify/verify",
+    "pages/invite/create",
+    "pages/manage/approvals"
+  ],
+  "window": {
+    "navigationBarBackgroundColor": "#16324F",
+    "navigationBarTextStyle": "white",
+    "navigationBarTitleText": "访客通",
+    "backgroundColor": "#F5F7FA"
+  },
+  "tabBar": {
+    "color": "#6B7280",
+    "selectedColor": "#0F5F5C",
+    "list": [
+      { "pagePath": "pages/index/index", "text": "首页" },
+      { "pagePath": "pages/visitor/index", "text": "访客" },
+      { "pagePath": "pages/invite/create", "text": "邀约" },
+      { "pagePath": "pages/manage/approvals", "text": "管理" }
+    ]
+  },
+  "style": "v2"
+}

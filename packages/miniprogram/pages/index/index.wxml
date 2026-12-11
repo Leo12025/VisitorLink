@@ -1,0 +1,25 @@
+<view class="container">
+  <view class="card">
+    <view class="title">访客通 · 一码通行</view>
+    <view class="sub">校园访客治理平台 ｜ 访客通 · 安心到访</view>
+  </view>
+
+  <view wx:if="{{!logged}}" class="card">
+    <view class="label">学校编码</view>
+    <input class="input" value="{{tenantCode}}" bindinput="onTenantInput" placeholder="shiyan" />
+    <view class="label">手机号（演示登录）</view>
+    <input class="input" value="{{phone}}" bindinput="onPhoneInput" placeholder="手机号" />
+    <view class="btn" bindtap="login">授权登录</view>
+  </view>
+
+  <block wx:else>
+    <view class="card">
+      <view class="sub">当前租户 ID：{{tenantId}}</view>
+      <view class="big">欢迎使用访客通</view>
+      <view class="btn" bindtap="go" data-url="/pages/visitor/index">我是访客 / 查看邀请</view>
+      <view class="btn ghost" bindtap="go" data-url="/pages/invite/create">我是教职工 / 发起邀约</view>
+      <view class="btn ghost" bindtap="go" data-url="/pages/manage/approvals">管理 / 审批待办</view>
+      <view class="btn ghost" bindtap="go" data-url="/pages/verify/verify">门岗 / 扫码核验</view>
+    </view>
+  </block>
+</view>

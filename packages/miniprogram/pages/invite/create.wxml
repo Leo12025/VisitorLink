@@ -1,0 +1,17 @@
+<view class="container">
+  <view class="card">
+    <view class="title">发起邀约</view>
+    <view class="sub">访客通 ｜ 邀约端</view>
+    <view class="label">访客姓名</view>
+    <input class="input" bindinput="bind" data-k="visitorName" placeholder="请输入访客姓名" />
+    <view class="label">访客手机号</view>
+    <input class="input" bindinput="bind" data-k="visitorPhone" placeholder="请输入手机号" />
+    <view class="label">来访事由</view>
+    <input class="input" bindinput="bind" data-k="reason" placeholder="如：家长会、业务办理" />
+    <view class="label">区域 ID</view>
+    <input class="input" bindinput="bind" data-k="areaId" value="1" />
+    <view class="row"><text>需要审批</text><switch checked="{{form.needApproval}}" bindchange="toggle" /></view>
+    <view class="btn primary" bindtap="submit">创建邀约并生成专属码</view>
+    <view class="sub" style="margin-top:16rpx">创建后自动复制专属码 scene，可发送给访客扫码直达</view>
+  </view>
+</view>

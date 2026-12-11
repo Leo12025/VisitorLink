@@ -1,0 +1,14 @@
+<view class="container">
+  <view class="card">
+    <view class="title">专属邀约</view>
+    <view wx:if="{{error}}" class="sub">{{error}}</view>
+    <block wx:elif="{{invitation}}">
+      <view class="row"><text>访客</text><text>{{invitation.visitor_name}}</text></view>
+      <view class="row"><text>事由</text><text>{{invitation.reason}}</text></view>
+      <view class="row"><text>时段</text><text>{{invitation.start_time}} ~ {{invitation.end_time}}</text></view>
+      <view class="row"><text>状态</text><text>{{invitation.status}}</text></view>
+      <view class="btn primary" bindtap="goPass">领取通行码</view>
+    </block>
+    <view wx:else class="sub">正在解析专属码...</view>
+  </view>
+</view>
