@@ -5,14 +5,17 @@
   "description": "访客通 · 多租户校园访客治理平台",
   "workspaces": [
     "packages/server",
-    "packages/admin"
+    "packages/admin",
+    "packages/h5"
   ],
   "scripts": {
     "db:migrate": "mysql -u root -proot < database/migrations/001_init.sql",
     "db:seed": "mysql -u root -proot < database/seed.sql",
     "dev:server": "npm run dev -w @visitorlink/server",
     "dev:admin": "npm run dev -w @visitorlink/admin",
+    "dev:h5": "npm run dev -w @visitorlink/h5",
     "build:server": "npm run build -w @visitorlink/server",
-    "build:admin": "npm run build -w @visitorlink/admin"
+    "build:admin": "npm run build -w @visitorlink/admin",
+    "build:h5": "npm run build -w @visitorlink/h5"
   }
 }
