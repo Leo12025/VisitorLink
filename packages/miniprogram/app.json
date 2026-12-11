@@ -7,7 +7,8 @@
     "pages/pass/pass",
     "pages/verify/verify",
     "pages/invite/create",
-    "pages/manage/approvals"
+    "pages/manage/approvals",
+    "pages/guardian/index"
   ],
   "window": {
     "navigationBarBackgroundColor": "#16324F",
@@ -19,10 +20,22 @@
     "color": "#6B7280",
     "selectedColor": "#0F5F5C",
     "list": [
-      { "pagePath": "pages/index/index", "text": "首页" },
-      { "pagePath": "pages/visitor/index", "text": "访客" },
-      { "pagePath": "pages/invite/create", "text": "邀约" },
-      { "pagePath": "pages/manage/approvals", "text": "管理" }
+      {
+        "pagePath": "pages/index/index",
+        "text": "首页"
+      },
+      {
+        "pagePath": "pages/visitor/index",
+        "text": "访客"
+      },
+      {
+        "pagePath": "pages/invite/create",
+        "text": "邀约"
+      },
+      {
+        "pagePath": "pages/manage/approvals",
+        "text": "管理"
+      }
     ]
   },
   "style": "v2"

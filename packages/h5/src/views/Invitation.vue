@@ -12,7 +12,8 @@ onMounted(async () => {
   const scene = String(route.query.scene || '');
   if (!scene) { err.value = '缺少专属码 scene'; return; }
   try {
-    const r = await api.get(`/public/resolve-invite?scene=${encodeURIComponent(scene)}`);
+    const phone = localStorage.getItem('vl_phone') || '';
+    const r = await api.get(`/public/resolve-invite?scene=${encodeURIComponent(scene)}&phone=${encodeURIComponent(phone)}`);
     inv.value = r.invitation;
   } catch (e: any) { err.value = e.message; }
 });

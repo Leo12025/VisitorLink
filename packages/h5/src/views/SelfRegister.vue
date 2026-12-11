@@ -21,8 +21,11 @@ async function submit() {
       startTime: new Date().toISOString(),
       endTime: new Date(Date.now() + 2 * 3600e3).toISOString()
     });
-    msg.value = '登记成功，等待审批或生效';
-    setTimeout(() => router.push({ path: '/pass', query: { invitationId: String(r.id) } }), 800);
+    msg.value = f.value.isMinor ? '登记成功，请监护人完成确认' : '登记成功，等待审批或生效';
+    setTimeout(() => {
+      if (f.value.isMinor) router.push({ path: '/guardian', query: { id: String(r.id) } });
+      else router.push({ path: '/pass', query: { invitationId: String(r.id) } });
+    }, 800);
   } catch (e: any) { err.value = e.message; }
 }
 </script>

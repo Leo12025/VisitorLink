@@ -1,4 +1,4 @@
-import { Controller, Get, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
 import { db } from '../common/db';
 import { hmac } from '../common/crypto';
 import { bizError } from '../common/response';
@@ -7,7 +7,7 @@ import { bizError } from '../common/response';
 @Controller('api/v1/public')
 export class PublicController {
   @Get('resolve-invite')
-  async resolve(@Query('scene') scene: string) {
+  async resolve(@Query('scene') scene: string, @Query('phone') phone?: string) {
     const raw = Buffer.from(scene || '', 'base64url').toString('utf8');
     const parts = raw.split(':');
     const sign = parts.pop();
@@ -17,11 +17,14 @@ export class PublicController {
     if (!rows.length) bizError('邀约不存在', 40400);
     if (hmac(rows[0].dedicated_secret || '', `single:${tenantId}:${invitationCode}`) !== sign) bizError('专属码签名无效');
     if ([4, 5, 6].includes(rows[0].status)) bizError('邀约已失效', 40900);
-    await db.platformExecute('UPDATE invitation SET dedicated_scan_count = dedicated_scan_count + 1 WHERE id = ?', [rows[0].id]);
     const inv = rows[0];
+    // 手机号校验：转发给他人时无法冒领（扫码页登录后传入）
+    if (phone && phone !== inv.visitor_phone) bizError('手机号与邀约访客不匹配，无法领取通行码', 40300);
+    await db.platformExecute('UPDATE invitation SET dedicated_scan_count = dedicated_scan_count + 1 WHERE id = ?', [rows[0].id]);
     const tenant: any[] = await db.platformQuery('SELECT name, logo_url, brand_color, welcome_text FROM tenant WHERE id = ?', [tenantId]);
     return {
       tenant: tenant[0] || null,
+      needPhoneVerify: !phone,
       invitation: {
         id: inv.id, code: inv.code, visitor_name: inv.visitor_name, reason: inv.reason,
         start_time: inv.start_time, end_time: inv.end_time, status: inv.status, area_id: inv.area_id,
@@ -46,4 +49,30 @@ export class PublicController {
     const tenant: any[] = await db.platformQuery('SELECT name, code, logo_url, brand_color, welcome_text FROM tenant WHERE id = ?', [tenantId]);
     return { tenantId: Number(tenantId), sceneId, tenant: tenant[0] || null };
   }
+  /** 监护人确认：免登录，凭手机号 + 验证码（演示码 123456，生产接短信服务） */
+  @Post('guardian-confirm/:id')
+  async guardianConfirm(@Param('id') id: string, @Body() body: any) {
+    const rows: any[] = await db.platformQuery(
+      'SELECT * FROM invitation WHERE id = ? AND is_minor = 1 AND guardian_status = 1', [id]
+    );
+    if (!rows.length) bizError('待确认记录不存在或已确认', 40400);
+    const inv = rows[0];
+    if (body.phone !== inv.guardian_phone) bizError('监护人手机号不匹配', 40300);
+    if (body.code !== inv.guardian_token) bizError('验证码错误');
+    const tenantId = inv.tenant_id;
+    await db.platformExecute('UPDATE invitation SET guardian_status = 2, status = ? WHERE id = ? AND tenant_id = ?',
+      [inv.need_approval ? 1 : 2, id, tenantId]);
+    let guardian: any[] = await db.platformQuery('SELECT id FROM person WHERE tenant_id = ? AND phone = ?', [tenantId, inv.guardian_phone]);
+    if (!guardian.length) {
+      await db.platformExecute('INSERT INTO person (tenant_id, name, phone, role, status) VALUES (?, ?, ?, 5, 1)', [tenantId, inv.guardian_name, inv.guardian_phone]);
+      guardian = await db.platformQuery('SELECT id FROM person WHERE tenant_id = ? AND phone = ?', [tenantId, inv.guardian_phone]);
+    }
+    await db.platformExecute('UPDATE invitation SET guardian_id = ? WHERE id = ? AND tenant_id = ?', [guardian[0].id, id, tenantId]);
+    if (inv.need_approval) {
+      const exists: any[] = await db.platformQuery('SELECT id FROM approval WHERE tenant_id = ? AND invitation_id = ?', [tenantId, id]);
+      if (!exists.length) await db.platformExecute('INSERT INTO approval (tenant_id, invitation_id, level, approver_id, result) VALUES (?, ?, 1, 1, 0)', [tenantId, id]);
+    }
+    return { ok: true, status: inv.need_approval ? 1 : 2 };
+  }
+
 }

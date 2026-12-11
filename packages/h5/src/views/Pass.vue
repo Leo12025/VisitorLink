@@ -9,9 +9,14 @@ const pass = ref<any>(null);
 const qr = ref('');
 const countdown = ref(60);
 const err = ref('');
+const checkedOut = ref(false);
+const feedbackDone = ref(false);
+const score = ref(5);
+const comment = ref('');
 let timer: any = null;
 
 async function load() {
+  if (checkedOut.value) return;
   err.value = '';
   const invitationId = String(route.query.invitationId || '');
   if (!invitationId) { err.value = '缺少邀约 ID'; return; }
@@ -27,6 +32,24 @@ async function load() {
     }, 1000);
   } catch (e: any) { err.value = e.message; }
 }
+async function checkout() {
+  const invitationId = String(route.query.invitationId || '');
+  if (!invitationId) return;
+  try {
+    await api.post(`/visits/${invitationId}/checkout`);
+    checkedOut.value = true;
+    if (timer) { clearInterval(timer); timer = null; }
+  } catch (e: any) { err.value = e.message; }
+}
+
+async function submitFeedback() {
+  const invitationId = String(route.query.invitationId || '');
+  try {
+    await api.post('/feedback', { invitationId: Number(invitationId), score: score.value, comment: comment.value });
+    feedbackDone.value = true;
+  } catch (e: any) { err.value = e.message; }
+}
+
 onMounted(load);
 onUnmounted(() => { if (timer) clearInterval(timer); });
 </script>
@@ -46,6 +69,18 @@ onUnmounted(() => { if (timer) clearInterval(timer); });
         <div class="row"><span class="k">水印</span><span>{{pass.watermark}}</span></div>
       </div>
       <div style="margin-top:14px"><button class="ghost" @click="load">立即刷新</button></div>
+      <div v-if="!checkedOut" style="margin-top:10px"><button class="block" @click="checkout">签离</button></div>
+      <div v-if="checkedOut" class="msg">已签离，感谢使用</div>
+      <div v-if="checkedOut && !feedbackDone" style="margin-top:12px;text-align:left">
+        <div class="row"><span class="k">本次评分</span>
+          <span>
+            <button v-for="n in 5" :key="n" class="ghost" style="padding:4px 8px;margin-right:4px" :class="{active: score===n}" @click="score=n">{{n}}分</button>
+          </span>
+        </div>
+        <textarea v-model="comment" maxlength="500" placeholder="说说本次访问体验（选填）" style="width:100%;min-height:70px;margin-top:8px"></textarea>
+        <div style="margin-top:8px"><button class="block" @click="submitFeedback">提交评价</button></div>
+      </div>
+      <div v-if="feedbackDone" class="msg">评价已提交</div>
       <div v-if="err" class="msg err">{{err}}</div>
     </div>
   </div>

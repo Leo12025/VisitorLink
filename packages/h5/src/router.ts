@@ -6,6 +6,7 @@ const routes = [
   { path: '/visitor/self-register', component: () => import('./views/SelfRegister.vue') },
   { path: '/visitor/invitation', component: () => import('./views/Invitation.vue') },
   { path: '/pass', component: () => import('./views/Pass.vue') },
+  { path: '/guardian', component: () => import('./views/GuardianConfirm.vue') },
   { path: '/invite', component: () => import('./views/Invite.vue') },
   { path: '/manage/approvals', component: () => import('./views/Approvals.vue') },
   { path: '/verify', component: () => import('./views/Verify.vue') },

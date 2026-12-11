@@ -9,5 +9,19 @@
     <view class="row"><text>访客</text><text>{{pass.visitorName}}</text></view>
     <view class="row"><text>有效期</text><text>{{pass.startTime}} ~ {{pass.endTime}}</text></view>
     <view class="btn ghost" bindtap="load">立即刷新</view>
+    <view wx:if="{{!checkedOut}}" class="btn" style="margin-top:16rpx" bindtap="checkout">签离</view>
+    <view wx:if="{{checkedOut}}" class="sub" style="margin-top:16rpx">已签离，感谢使用</view>
+    <view wx:if="{{checkedOut && !feedbackDone}}" style="margin-top:24rpx;text-align:left">
+      <view class="row"><text>本次评分</text>
+        <view>
+          <text wx:for="{{[1,2,3,4,5]}}" wx:key="*this" data-score="{{item}}" bindtap="setScore"
+            style="margin-right:16rpx;padding:8rpx 16rpx;border:1rpx solid #ddd;border-radius:8rpx;{{score === item ? 'background:#14B8A6;color:#fff' : ''}}">{{item}}分</text>
+        </view>
+      </view>
+      <textarea value="{{comment}}" bindinput="onComment" maxlength="500" placeholder="说说本次访问体验（选填）"
+        style="width:100%;box-sizing:border-box;margin-top:16rpx;padding:16rpx;border:1rpx solid #ddd;border-radius:8rpx" />
+      <view class="btn" style="margin-top:16rpx" bindtap="submitFeedback">提交评价</view>
+    </view>
+    <view wx:if="{{feedbackDone}}" class="sub" style="margin-top:16rpx">评价已提交</view>
   </view>
 </view>

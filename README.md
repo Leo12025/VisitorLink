@@ -17,6 +17,7 @@ npm install
 npm run db:migrate   # 建库建表
 npm run db:migrate   # 再次执行会跳过已存在表
 mysql -u root -proot < database/migrations/002_security.sql   # 安全加固迁移
+mysql -u root -proot < database/migrations/003_closure.sql    # 监护人确认/评价迁移
 npm run db:seed      # 种子数据（两所学校、人员、区域、码物料）
 npm run dev:server   # API http://localhost:3000
 npm run dev:admin    # 管理后台 http://localhost:5173
@@ -51,21 +52,23 @@ REDIS_ENABLED=true REDIS_URL=redis://127.0.0.1:6379 npm run dev:server
 3. 审批（站内或钉钉/企微待办，回调幂等）
 4. 访客领取动态凭证（二维码 + 6 位数字码，60 秒刷新）
 5. 门岗核验（二维码/数字码双通道，服务端判定人、时、地、码）
-6. 签离归档，台账留痕
+6. 签离归档并提交服务评价，台账留痕
 
 ## 冒烟测试
 
 ```bash
-node scripts/smoke.js             # 功能冒烟（15 项）
+node scripts/smoke.js             # 功能冒烟（21 项）
 node scripts/security-test.js     # 安全回归（22 项，覆盖匿名建租户/伪造JWT/无密码登录/伪造回调/越权等）
 ```
 
-覆盖：登录、租户隔离、专属码生成与解析、审批、双通道核验、未成年人监护人校验、码物料、看板。
+覆盖：登录、租户隔离、专属码生成与解析、审批、双通道核验、未成年人监护人协助与确认、特殊申请升级、扫码计数、签离评价、码物料、看板。
 
 ## 目录
 
 ```
 database/migrations/001_init.sql   MySQL 8.4 建表
+database/migrations/002_security.sql 安全加固迁移
+database/migrations/003_closure.sql  监护人确认/评价迁移
 database/seed.sql                  种子数据
 packages/server                    NestJS 后端
 packages/admin                     Vue3 + Element Plus 管理平台

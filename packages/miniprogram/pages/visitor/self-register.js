@@ -20,7 +20,8 @@ Page({
         endTime: new Date(Date.now() + 2 * 3600e3).toISOString(),
       });
       wx.showToast({ title: '登记成功' });
-      wx.navigateTo({ url: `/pages/pass/pass?invitationId=${r.id}` });
+      if (f.isMinor) wx.navigateTo({ url: `/pages/guardian/index?id=${r.id}` });
+      else wx.navigateTo({ url: `/pages/pass/pass?invitationId=${r.id}` });
     } catch (e) { wx.showToast({ icon: 'none', title: e.message }); }
   },
 });

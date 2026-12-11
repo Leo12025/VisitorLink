@@ -1,0 +1,13 @@
+<view class="container">
+  <view class="card">
+    <view class="title">监护人确认</view>
+    <view class="sub">未成年人来访需监护人确认 ｜ 演示验证码 123456</view>
+    <view class="label">监护人手机号</view>
+    <input class="input" bindinput="onPhone" placeholder="登记时预留的手机号" />
+    <view class="label">验证码</view>
+    <input class="input" bindinput="onCode" maxlength="6" placeholder="6位验证码" />
+    <view class="btn primary" bindtap="confirm">确认授权</view>
+    <view wx:if="{{err}}" class="msg err">{{err}}</view>
+    <view wx:if="{{done}}" class="msg">已确认，登记进入审批流程</view>
+  </view>
+</view>

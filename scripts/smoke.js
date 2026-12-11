@@ -72,6 +72,19 @@ function assert(cond, msg) {
 
   const codes = await api('/api/v1/admin/entry-codes', { token: a });
   assert(codes.code === 0 && codes.data.some((c) => c.scene_id === 'gate') && codes.data.some((c) => c.code_type === 1), '固定邀约码与多个访客码');
+  assert(codes.data.every((c) => c.scene_id === c.sceneId && c.code_type === c.codeType), '列表字段兼容 camelCase 别名');
+
+  const earlyFeedback = await api('/api/v1/feedback', { method: 'POST', token: a, body: { invitationId: invId, score: 5 } });
+  assert(earlyFeedback.code !== 0, '签离前提交评价被拒');
+  const crossCheckout = await api(`/api/v1/visits/${invId}/checkout`, { method: 'POST', token: b });
+  assert(crossCheckout.code !== 0, '跨租户签离被拒');
+
+  const checkout = await api(`/api/v1/visits/${invId}/checkout`, { method: 'POST', token: a });
+  assert(checkout.code === 0 && checkout.data.ok === true, '访客签离成功');
+  const feedback = await api('/api/v1/feedback', { method: 'POST', token: a, body: { invitationId: invId, score: 5, comment: '体验很好' } });
+  assert(feedback.code === 0 && feedback.data.id, '签离后评价成功');
+  const feedbackUpdate = await api('/api/v1/feedback', { method: 'POST', token: a, body: { invitationId: invId, score: 4, comment: '流程顺畅' } });
+  assert(feedbackUpdate.code === 0 && feedbackUpdate.data.updated === true, '重复评价更新同一条记录');
 
   console.log('\n全部冒烟测试通过');
 })().catch((e) => { console.error(e.message); process.exit(1); });

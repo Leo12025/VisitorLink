@@ -6,7 +6,8 @@ Page({
     this.setData({ scene: options.scene || '' });
     if (options.scene) {
       try {
-        const r = await app.request(`/invitations/resolve?scene=${encodeURIComponent(options.scene)}`);
+        const phone = wx.getStorageSync('vl_phone') || '';
+        const r = await app.request(`/public/resolve-invite?scene=${encodeURIComponent(options.scene)}&phone=${encodeURIComponent(phone)}`);
         this.setData({ invitation: r.invitation });
       } catch (e) { this.setData({ error: e.message }); }
     }
