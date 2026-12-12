@@ -34,6 +34,21 @@ function assert(cond, msg) {
   const tenantSearch = await api(`/api/v1/public/tenants?keyword=${encodeURIComponent('实验')}`);
   assert(tenantSearch.code === 0 && tenantSearch.data.some((t) => t.code === 'shiyan'), '租户选项搜索');
 
+  const brandingBefore = await api('/api/v1/admin/branding', { token: a });
+  assert(brandingBefore.code === 0 && !!brandingBefore.data.code, '租户品牌配置可读取');
+  const badLogo = await api('/api/v1/admin/branding', { method: 'PUT', token: a, body: { logoUrl: 'ftp://invalid' } });
+  assert(badLogo.code !== 0, '非法 Logo 地址被拒');
+  const brandingUpdate = await api('/api/v1/admin/branding', { method: 'PUT', token: a, body: {
+    logoUrl: '/tenant-logos/sanzhong.svg', brandColor: '#123456', welcomeText: '冒烟测试欢迎语'
+  } });
+  assert(brandingUpdate.code === 0, '租户品牌配置可更新');
+  const publicBranding = await api('/api/v1/public/tenant-brand?tenantCode=shiyan');
+  assert(publicBranding.code === 0 && publicBranding.data.brandColor === '#123456' && publicBranding.data.welcomeText === '冒烟测试欢迎语', '公开品牌接口同步更新');
+  const brandingRestore = await api('/api/v1/admin/branding', { method: 'PUT', token: a, body: {
+    logoUrl: brandingBefore.data.logoUrl, brandColor: brandingBefore.data.brandColor, welcomeText: brandingBefore.data.welcomeText
+  } });
+  assert(brandingRestore.code === 0, '租户品牌配置已恢复');
+
   const staffPhone = `137${String(Date.now()).slice(-8)}`;
   const staff = await api('/api/v1/admin/persons', { method: 'POST', token: a, body: { name: '冒烟员工', phone: staffPhone, role: 1, password: 'Temp@123456' } });
   assert(staff.code === 0 && staff.data.id, '管理员新增员工成功');

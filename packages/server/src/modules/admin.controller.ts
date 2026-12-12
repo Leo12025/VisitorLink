@@ -47,6 +47,43 @@ export class AdminController {
     }
   }
 
+  private normalizeLogoUrl(value: any) {
+    const url = String(value || '').trim();
+    if (!url) return '';
+    if (url.length > 255) bizError('Logo 地址不能超过 255 个字符', 40001);
+    if (!/^(https?:\/\/|\/)/.test(url)) bizError('Logo 地址需以 http(s):// 或 / 开头', 40001);
+    return url;
+  }
+
+  private normalizeBrandColor(value: any) {
+    const color = String(value || '').trim();
+    if (!/^#[0-9a-fA-F]{6}$/.test(color)) bizError('品牌色需为 #RRGGBB 格式', 40001);
+    return color;
+  }
+
+  private normalizeWelcomeText(value: any) {
+    const text = String(value || '').trim();
+    if (text.length > 255) bizError('简介不能超过 255 个字符', 40001);
+    return text;
+  }
+
+  private async currentBranding() {
+    const rows: any[] = await db.query(
+      'SELECT name, short_name, code, logo_url, brand_color, welcome_text FROM tenant WHERE id = :tenantId LIMIT 1',
+      {}
+    );
+    if (!rows.length) bizError('租户不存在', 40400);
+    const t = rows[0];
+    return {
+      name: t.name,
+      shortName: t.short_name || t.name,
+      code: t.code,
+      logoUrl: t.logo_url || '',
+      brandColor: t.brand_color || '#14B8A6',
+      welcomeText: t.welcome_text || '',
+    };
+  }
+
   @Get('entry-codes')
   async codes() {
     const rows: any[] = await db.query('SELECT * FROM entry_code WHERE tenant_id = :tenantId ORDER BY code_type, scene_id', {});
@@ -191,6 +228,31 @@ export class AdminController {
     const passwordHash = await bcrypt.hash(this.normalizePassword(body.password), 10);
     await db.execute('UPDATE person SET password_hash = :passwordHash WHERE tenant_id = :tenantId AND id = :id', { passwordHash, id });
     await audit(req.user.tenantId, req.user.userId, 'person.password.reset', id);
+    return { ok: true };
+  }
+
+  @Get('branding')
+  async branding() {
+    return this.currentBranding();
+  }
+
+  @Put('branding')
+  async updateBranding(@Req() req: any, @Body() body: any) {
+    const current = await this.currentBranding();
+    const logoUrl = body.logoUrl !== undefined
+      ? this.normalizeLogoUrl(body.logoUrl)
+      : (body.logo_url !== undefined ? this.normalizeLogoUrl(body.logo_url) : current.logoUrl);
+    const brandColor = body.brandColor !== undefined
+      ? this.normalizeBrandColor(body.brandColor)
+      : (body.brand_color !== undefined ? this.normalizeBrandColor(body.brand_color) : current.brandColor);
+    const welcomeText = body.welcomeText !== undefined
+      ? this.normalizeWelcomeText(body.welcomeText)
+      : (body.welcome_text !== undefined ? this.normalizeWelcomeText(body.welcome_text) : current.welcomeText);
+    await db.execute(
+      'UPDATE tenant SET logo_url = :logoUrl, brand_color = :brandColor, welcome_text = :welcomeText WHERE id = :tenantId',
+      { logoUrl, brandColor, welcomeText }
+    );
+    await audit(req.user.tenantId, req.user.userId, 'branding.update', 'tenant', { logoUrl, brandColor, welcomeText });
     return { ok: true };
   }
 

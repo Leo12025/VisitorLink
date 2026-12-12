@@ -30,6 +30,8 @@ const openCredentials = ref<any[]>([]);
 const operationLogs = ref<any[]>([]);
 const platformAudit = ref<any[]>([]);
 const persons = ref<any[]>([]);
+const brandingForm = ref<any>({ code: '', name: '', shortName: '', logoUrl: '', brandColor: '#14B8A6', welcomeText: '' });
+const brandingMsg = ref('');
 const personForm = ref<any>({ name: '', phone: '', role: 1, password: '', status: 1 });
 const personEditId = ref<number | null>(null);
 const personMsg = ref('');
@@ -51,6 +53,7 @@ const templateForm = ref({ channelType: 'all', code: 'invitation_created', conte
 const tenantMenus = [
   { key: 'dashboard', label: '概览', icon: '📊' },
   { key: 'persons', label: '人员管理', icon: '👥' },
+  { key: 'branding', label: '租户品牌', icon: '🎨' },
   { key: 'invitations', label: '邀约与登记', icon: '📋' },
   { key: 'approvals', label: '审批待办', icon: '✅' },
   { key: 'codes', label: '码物料', icon: '🔳' },
@@ -106,13 +109,13 @@ const tenantCapabilities = computed(() => loginMode.value === 'employee'
 async function load() {
   try {
     if (!token.value) return;
-    const [d, p, i, a, c, l, r, ch, bl, tpl, keys, ops] = await Promise.all([
-      api.get('/admin/dashboard'), api.get('/admin/persons'), api.get('/admin/invitations'), api.get('/approvals/pending'),
+    const [d, p, br, i, a, c, l, r, ch, bl, tpl, keys, ops] = await Promise.all([
+      api.get('/admin/dashboard'), api.get('/admin/persons'), api.get('/admin/branding'), api.get('/admin/invitations'), api.get('/approvals/pending'),
       api.get('/admin/entry-codes'), api.get('/admin/logs'), api.get('/admin/rules'), api.get('/admin/channels'),
       api.get('/admin/blacklist'), api.get('/admin/notification-templates'),
       api.get('/admin/open-api-credentials'), api.get('/admin/operation-logs'),
     ]);
-    dashboard.value = d; persons.value = p; invitations.value = i; approvals.value = a; codes.value = c;
+    dashboard.value = d; persons.value = p; brandingForm.value = br || {}; invitations.value = i; approvals.value = a; codes.value = c;
     logs.value = l; rules.value = r || {}; channels.value = ch;
     blacklist.value = bl; templates.value = tpl; openCredentials.value = keys; operationLogs.value = ops;
   } catch (e: any) { ElMessage.error(e.message); }
@@ -233,6 +236,11 @@ function logout() {
   } else {
     token.value = ''; localStorage.removeItem('vl_token'); menu.value = 'dashboard';
   }
+  applyLinkedTenant();
+  if (!linkedTenantCode.value) {
+    const brandCode = login.value.tenantCode || localStorage.getItem('vl_last_tenant_code') || '';
+    if (brandCode) void loadTenantBrand(brandCode);
+  }
 }
 async function doPlatformLogin() {
   try {
@@ -307,6 +315,21 @@ async function resetPersonPassword(row: any) {
   } catch (e: any) {
     if (e !== 'cancel' && e !== 'close') ElMessage.error(e.message || '操作失败');
   }
+}
+
+async function saveBranding() {
+  brandingMsg.value = '';
+  try {
+    await api.put('/admin/branding', {
+      logoUrl: brandingForm.value.logoUrl,
+      brandColor: brandingForm.value.brandColor,
+      welcomeText: brandingForm.value.welcomeText,
+    });
+    ElMessage.success('租户品牌已保存');
+    await load();
+    if (brandingForm.value.code) await loadTenantBrand(brandingForm.value.code);
+    await loadTenantOptions();
+  } catch (e: any) { brandingMsg.value = e.message; }
 }
 async function createOpenCredential() {
   const r = await api.post('/admin/open-api-credentials', {});
@@ -553,6 +576,35 @@ const roleText: any = { 1: '教职工', 2: '访客', 3: '租户管理员', 4: '�
               </template>
             </el-table-column>
           </el-table>
+        </el-card>
+
+        <el-card v-else-if="menu === 'branding'">
+          <template #header>租户品牌（本校）</template>
+          <div class="msg">Logo 支持站内路径（如 `/tenant-logos/shiyan.svg`）或 https 地址；保存后登录页、租户选择列表与访客扫码页会同步使用新品牌。</div>
+          <el-form :model="brandingForm" label-width="100px" style="max-width:680px;margin-top:12px">
+            <el-form-item label="学校名称"><el-input v-model="brandingForm.name" readonly /></el-form-item>
+            <el-form-item label="学校编码"><el-input v-model="brandingForm.code" readonly /></el-form-item>
+            <el-form-item label="Logo 地址"><el-input v-model="brandingForm.logoUrl" placeholder="/tenant-logos/shiyan.svg 或 https://..." /></el-form-item>
+            <el-form-item label="品牌色">
+              <div class="form-row" style="margin-top:0">
+                <el-color-picker v-model="brandingForm.brandColor" />
+                <el-input v-model="brandingForm.brandColor" style="width:140px" placeholder="#14B8A6" />
+              </div>
+            </el-form-item>
+            <el-form-item label="简介/欢迎语">
+              <el-input v-model="brandingForm.welcomeText" type="textarea" :rows="3" maxlength="255" show-word-limit placeholder="例如：欢迎来到实验小学，请配合门岗核验" />
+            </el-form-item>
+            <el-form-item><el-button type="primary" @click="saveBranding">保存品牌设置</el-button></el-form-item>
+          </el-form>
+          <div v-if="brandingMsg" class="msg err">{{ brandingMsg }}</div>
+          <div class="tenant-brand-card branding-preview" :style="{ '--brand-color': brandingForm.brandColor }">
+            <img v-if="brandingForm.logoUrl" class="tenant-logo" :src="brandingForm.logoUrl" alt="Logo 预览" />
+            <div v-else class="tenant-logo tenant-logo-text">{{ (brandingForm.shortName || brandingForm.name || '校').slice(0, 2) }}</div>
+            <div class="tenant-brand-copy">
+              <strong>{{ brandingForm.name }} · 登录页预览</strong>
+              <span>{{ brandingForm.welcomeText || '欢迎来到本校，请配合门岗核验' }}</span>
+            </div>
+          </div>
         </el-card>
 
         <el-card v-else-if="menu === 'invitations'">
