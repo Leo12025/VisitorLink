@@ -14,20 +14,14 @@
 
 ```bash
 npm install
-npm run db:migrate   # 建库建表（固定 utf8mb4 客户端字符集）
-npm run db:migrate   # 再次执行会跳过已存在表
-mysql --default-character-set=utf8mb4 -u root -proot < database/migrations/002_security.sql   # 安全加固迁移
-mysql --default-character-set=utf8mb4 -u root -proot < database/migrations/003_closure.sql    # 监护人确认/评价迁移
-mysql --default-character-set=utf8mb4 -u root -proot < database/migrations/004_operations.sql  # 通知模板/黑名单/开放接口迁移
-mysql --default-character-set=utf8mb4 -u root -proot < database/migrations/005_employee.sql    # 员工网页登录密码迁移
-npm run db:encoding-fix # 修复历史以 GBK 客户端导入造成的中文乱码（幂等）
-npm run db:seed      # 种子数据（两所学校、人员、区域、码物料）
+npm run db:migrate   # 建库建表（database/init.sql，固定 utf8mb4）
+npm run db:seed      # 种子数据（平台/租户账号、学校、人员、区域、码物料与默认通知模板，仅执行一次）
 npm run dev:server   # API http://localhost:3000
 npm run dev:admin    # 管理后台 http://localhost:5173
 npm run dev:h5       # H5 快速验证版 http://localhost:5174
 ```
 
-所有 SQL 脚本均声明 `SET NAMES utf8mb4`，应用连接池也固定使用 `utf8mb4`；历史以 GBK 客户端导入的中文数据可执行 `npm run db:encoding-fix` 幂等修复。
+数据库文件只有 `database/init.sql`（最终结构，可重复执行）与 `database/seed.sql`（本地演示数据，仅执行一次）。两个文件均声明 `SET NAMES utf8mb4`，应用连接池也固定使用 `utf8mb4`。
 
 H5 版与小程序共用全部 API，浏览器直接打开即可验证功能（含独立的核验终端页 `#/verify`），无需微信开发者工具。
 
@@ -82,12 +76,8 @@ node scripts/operations-test.js   # 第三阶段运营/开放接口回归
 ## 目录
 
 ```
-database/migrations/001_init.sql   MySQL 8.4 建表
-database/migrations/002_security.sql 安全加固迁移
-database/migrations/003_closure.sql  监护人确认/评价迁移
-database/migrations/004_operations.sql 第三阶段运营迁移
-database/migrations/005_employee.sql   员工网页登录密码迁移
-database/seed.sql                  种子数据
+database/init.sql                  MySQL 8.4 最终结构（全新环境执行）
+database/seed.sql                  种子数据（全新环境执行一次）
 packages/server                    NestJS 后端
 packages/admin                     Vue3 + Element Plus 管理平台
 packages/h5                        Vue3 H5 快速验证版（访客/邀约/管理 + 独立核验终端）

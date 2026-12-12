@@ -1,11 +1,11 @@
--- 访客通 v3.0 初始建表脚本（MySQL 8.4）
--- 共享库 + tenant_id 行级隔离；字符集 utf8mb4
+-- 访客通 v3.0 数据库初始化脚本（MySQL 8.4）
+-- 全新环境只需执行本文件即可创建最终结构。
 SET NAMES utf8mb4;
 
 CREATE DATABASE IF NOT EXISTS visitorlink DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE visitorlink;
 
-CREATE TABLE tenant (
+CREATE TABLE IF NOT EXISTS tenant (
   id            BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   name          VARCHAR(100) NOT NULL,
   short_name    VARCHAR(50),
@@ -22,20 +22,32 @@ CREATE TABLE tenant (
   updated_at    DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE channel_credential (
+CREATE TABLE IF NOT EXISTS sys_admin (
   id            BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  tenant_id     BIGINT UNSIGNED NOT NULL,
-  channel_type  VARCHAR(20) NOT NULL,
-  corp_id       VARCHAR(128),
-  app_key       VARCHAR(128),
-  app_secret_enc VARCHAR(512),
-  agent_id      VARCHAR(64),
-  approval_enabled TINYINT DEFAULT 0,
-  enabled       TINYINT DEFAULT 1,
+  username      VARCHAR(64) NOT NULL UNIQUE,
+  password_hash VARCHAR(255) NOT NULL,
+  status        TINYINT DEFAULT 1,
+  created_at    DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS channel_credential (
+  id                    BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  tenant_id             BIGINT UNSIGNED NOT NULL,
+  channel_type          VARCHAR(20) NOT NULL,
+  corp_id               VARCHAR(128),
+  app_key               VARCHAR(128),
+  app_secret_enc        VARCHAR(512),
+  callback_secret       VARCHAR(128) NULL,
+  agent_id              VARCHAR(64),
+  approval_process_code VARCHAR(128) NULL,
+  approval_template_id  VARCHAR(128) NULL,
+  approval_enabled      TINYINT DEFAULT 0,
+  notify_enabled        TINYINT DEFAULT 1,
+  enabled               TINYINT DEFAULT 1,
   UNIQUE KEY uk_tenant_channel (tenant_id, channel_type)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE entry_code (
+CREATE TABLE IF NOT EXISTS entry_code (
   id            BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   tenant_id     BIGINT UNSIGNED NOT NULL,
   code_type     TINYINT NOT NULL,
@@ -48,11 +60,12 @@ CREATE TABLE entry_code (
   UNIQUE KEY uk_tenant_type_scene (tenant_id, code_type, scene_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE person (
+CREATE TABLE IF NOT EXISTS person (
   id            BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   tenant_id     BIGINT UNSIGNED NOT NULL,
   name          VARCHAR(64) NOT NULL,
   phone         VARCHAR(20),
+  password_hash VARCHAR(255) NULL,
   id_no_enc     VARCHAR(256),
   id_type       TINYINT DEFAULT 1,
   face_id       VARCHAR(128),
@@ -67,7 +80,7 @@ CREATE TABLE person (
   KEY idx_tenant_channel (tenant_id, channel_uid)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE area (
+CREATE TABLE IF NOT EXISTS area (
   id            BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   tenant_id     BIGINT UNSIGNED NOT NULL,
   name          VARCHAR(64) NOT NULL,
@@ -76,35 +89,39 @@ CREATE TABLE area (
   enabled       TINYINT DEFAULT 1
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE invitation (
-  id            BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  tenant_id     BIGINT UNSIGNED NOT NULL,
-  code          VARCHAR(32) UNIQUE NOT NULL,
-  dedicated_secret VARCHAR(64),
-  source        TINYINT DEFAULT 1,
-  scene_id      VARCHAR(64),
-  inviter_id    BIGINT UNSIGNED,
-  visitor_id    BIGINT UNSIGNED,
-  visitor_name  VARCHAR(64) NOT NULL,
-  visitor_phone VARCHAR(20) NOT NULL,
-  is_minor      TINYINT DEFAULT 0,
-  guardian_id   BIGINT UNSIGNED,
-  guardian_name VARCHAR(64),
-  guardian_relation VARCHAR(32),
-  area_id       BIGINT UNSIGNED,
-  reason        VARCHAR(255),
-  start_time    DATETIME(3) NOT NULL,
-  end_time      DATETIME(3) NOT NULL,
-  need_approval TINYINT DEFAULT 1,
-  is_special    TINYINT DEFAULT 0,
-  status        TINYINT NOT NULL,
-  created_at    DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3),
+CREATE TABLE IF NOT EXISTS invitation (
+  id                  BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  tenant_id           BIGINT UNSIGNED NOT NULL,
+  code                VARCHAR(32) UNIQUE NOT NULL,
+  dedicated_secret    VARCHAR(64),
+  dedicated_scan_count INT DEFAULT 0,
+  source              TINYINT DEFAULT 1,
+  scene_id            VARCHAR(64),
+  inviter_id          BIGINT UNSIGNED,
+  visitor_id          BIGINT UNSIGNED,
+  visitor_name        VARCHAR(64) NOT NULL,
+  visitor_phone       VARCHAR(20) NOT NULL,
+  is_minor            TINYINT DEFAULT 0,
+  guardian_id         BIGINT UNSIGNED,
+  guardian_name       VARCHAR(64),
+  guardian_phone      VARCHAR(20) NULL,
+  guardian_relation   VARCHAR(32),
+  guardian_status     TINYINT DEFAULT 0,
+  guardian_token      VARCHAR(16) NULL,
+  area_id             BIGINT UNSIGNED,
+  reason              VARCHAR(255),
+  start_time          DATETIME(3) NOT NULL,
+  end_time            DATETIME(3) NOT NULL,
+  need_approval       TINYINT DEFAULT 1,
+  is_special          TINYINT DEFAULT 0,
+  status              TINYINT NOT NULL,
+  created_at          DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3),
   KEY idx_status_time (tenant_id, status, start_time, end_time),
   KEY idx_initer (tenant_id, inviter_id, created_at),
   KEY idx_source_scene (tenant_id, source, scene_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE approval (
+CREATE TABLE IF NOT EXISTS approval (
   id            BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   tenant_id     BIGINT UNSIGNED NOT NULL,
   invitation_id BIGINT UNSIGNED NOT NULL,
@@ -119,7 +136,7 @@ CREATE TABLE approval (
   UNIQUE KEY uk_external (tenant_id, channel_type, external_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE pass_token (
+CREATE TABLE IF NOT EXISTS pass_token (
   id            BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   tenant_id     BIGINT UNSIGNED NOT NULL,
   token         VARCHAR(128) UNIQUE NOT NULL,
@@ -135,7 +152,7 @@ CREATE TABLE pass_token (
   KEY idx_digital (tenant_id, digital_code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE access_log (
+CREATE TABLE IF NOT EXISTS access_log (
   id            BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   tenant_id     BIGINT UNSIGNED NOT NULL,
   person_id     BIGINT UNSIGNED,
@@ -149,42 +166,43 @@ CREATE TABLE access_log (
   KEY idx_log_time (tenant_id, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE rule (
-  id            BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  tenant_id     BIGINT UNSIGNED NOT NULL,
-  scope         VARCHAR(32),
-  target_id     BIGINT UNSIGNED,
-  max_count     TINYINT DEFAULT 10,
-  max_days      TINYINT DEFAULT 7,
-  need_approval TINYINT DEFAULT 1,
-  self_register_enabled TINYINT DEFAULT 1,
-  self_register_need_approval TINYINT DEFAULT 1,
-  special_area_ids JSON,
-  enabled       TINYINT DEFAULT 1
+CREATE TABLE IF NOT EXISTS rule (
+  id                            BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  tenant_id                     BIGINT UNSIGNED NOT NULL,
+  scope                         VARCHAR(32),
+  target_id                     BIGINT UNSIGNED,
+  max_count                     TINYINT DEFAULT 10,
+  max_days                      TINYINT DEFAULT 7,
+  need_approval                 TINYINT DEFAULT 1,
+  self_register_enabled         TINYINT DEFAULT 1,
+  self_register_need_approval   TINYINT DEFAULT 1,
+  special_area_ids              JSON,
+  enabled                       TINYINT DEFAULT 1
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE device (
-  id            VARCHAR(64) PRIMARY KEY,
-  tenant_id     BIGINT UNSIGNED NOT NULL,
-  name          VARCHAR(64),
-  area_id       BIGINT UNSIGNED,
-  type          TINYINT,
-  status        TINYINT,
+CREATE TABLE IF NOT EXISTS device (
+  id             VARCHAR(64) PRIMARY KEY,
+  tenant_id      BIGINT UNSIGNED NOT NULL,
+  name           VARCHAR(64),
+  area_id        BIGINT UNSIGNED,
+  type           TINYINT,
+  status         TINYINT,
   last_heartbeat DATETIME(3),
   KEY idx_tenant_device (tenant_id, area_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE blacklist (
+CREATE TABLE IF NOT EXISTS blacklist (
   id            BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   tenant_id     BIGINT UNSIGNED NOT NULL,
   person_id     BIGINT UNSIGNED,
   phone_hash    VARCHAR(128),
   reason        VARCHAR(255),
   created_at    DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3),
-  KEY idx_tenant_blacklist (tenant_id, person_id)
+  KEY idx_tenant_blacklist (tenant_id, person_id),
+  KEY idx_tenant_phone_hash (tenant_id, phone_hash)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE operation_log (
+CREATE TABLE IF NOT EXISTS operation_log (
   id            BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   tenant_id     BIGINT UNSIGNED NOT NULL,
   actor_id      BIGINT UNSIGNED,
@@ -195,7 +213,7 @@ CREATE TABLE operation_log (
   KEY idx_tenant_op (tenant_id, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE notification_template (
+CREATE TABLE IF NOT EXISTS notification_template (
   id            BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   tenant_id     BIGINT UNSIGNED NOT NULL,
   channel_type  VARCHAR(20),
@@ -205,12 +223,35 @@ CREATE TABLE notification_template (
   UNIQUE KEY uk_tenant_tpl (tenant_id, channel_type, code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE open_api_credential (
+CREATE TABLE IF NOT EXISTS open_api_credential (
+  id              BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  tenant_id       BIGINT UNSIGNED NOT NULL,
+  app_key         VARCHAR(64) NOT NULL,
+  app_secret_hash VARCHAR(256) NOT NULL,
+  app_secret_enc  VARCHAR(512) NULL,
+  enabled         TINYINT DEFAULT 1,
+  last_used_at    DATETIME(3) NULL,
+  created_at      DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3),
+  UNIQUE KEY uk_app_key (app_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS verify_attempt (
   id            BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   tenant_id     BIGINT UNSIGNED NOT NULL,
-  app_key       VARCHAR(64) NOT NULL,
-  app_secret_hash VARCHAR(256) NOT NULL,
-  enabled       TINYINT DEFAULT 1,
+  client_key    VARCHAR(128) NOT NULL,
+  fail_count    INT DEFAULT 0,
+  locked_until  DATETIME(3) NULL,
+  updated_at    DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  UNIQUE KEY uk_tenant_client (tenant_id, client_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS feedback (
+  id            BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  tenant_id     BIGINT UNSIGNED NOT NULL,
+  invitation_id BIGINT UNSIGNED NOT NULL,
+  person_id     BIGINT UNSIGNED,
+  score         TINYINT NOT NULL,
+  comment       VARCHAR(500),
   created_at    DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3),
-  UNIQUE KEY uk_app_key (app_key)
+  KEY idx_tenant_inv (tenant_id, invitation_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
