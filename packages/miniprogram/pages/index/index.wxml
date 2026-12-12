@@ -1,5 +1,6 @@
 <view class="container">
   <view class="card">
+    <image class="logo" src="/assets/visitorlink-icon.png" mode="aspectFit" />
     <view class="title">访客通 · 一码通行</view>
     <view class="sub">校园访客治理平台 ｜ 访客通 · 安心到访</view>
   </view>

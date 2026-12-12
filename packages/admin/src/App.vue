@@ -150,7 +150,7 @@ const statusText: any = { 0: '草稿', 1: '待审批', 2: '待生效', 3: '生�
 <template>
   <div v-if="!loggedIn" class="login-page">
     <div class="login-card">
-      <div class="logo">访</div>
+      <img class="logo" src="./assets/visitorlink-icon.svg" alt="访客通" />
       <h1>访客通 · 管理平台</h1>
       <p>请选择登录身份，租户与平台界面相互隔离</p>
       <div class="login-tabs">
@@ -176,7 +176,7 @@ const statusText: any = { 0: '草稿', 1: '待审批', 2: '待生效', 3: '生�
 
   <el-container v-else class="layout">
     <el-aside width="230px" class="aside">
-      <div class="brand"><span class="logo sm">访</span> 访客通 · {{ identityLabel }}</div>
+      <div class="brand"><img class="logo sm" src="./assets/visitorlink-icon.svg" alt="" /> 访客通 · {{ identityLabel }}</div>
       <div class="slogan">{{ scopeText }}</div>
       <el-menu :default-active="menu" @select="menu = $event" class="nav">
         <el-menu-item v-for="m in activeMenus" :key="m.key" :index="m.key">
@@ -421,8 +421,8 @@ body { margin: 0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", 
 .login-card h1 { font-size: 20px; margin: 16px 0 4px; }
 .login-card p { color: #6b7280; font-size: 13px; margin-bottom: 24px; }
 .hint { font-size: 12px; color: #9ca3af; margin-top: 14px; }
-.logo { width: 52px; height: 52px; border-radius: 14px; background: #0f5f5c; color: #fff; font-size: 26px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; }
-.logo.sm { width: 32px; height: 32px; font-size: 16px; border-radius: 8px; }
+.logo { width: 52px; height: 52px; border-radius: 14px; display: inline-block; object-fit: contain; vertical-align: middle; }
+.logo.sm { width: 32px; height: 32px; border-radius: 8px; flex: none; }
 .layout { min-height: 100vh; }
 .aside { background: #16324f; color: #fff; padding: 18px 12px; }
 .brand { font-size: 18px; font-weight: 600; display: flex; align-items: center; gap: 8px; }

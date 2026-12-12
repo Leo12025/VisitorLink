@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-labelledby="vl-icon-title">
+  <title id="vl-icon-title">访客通图标</title>
+  <defs>
+    <linearGradient id="vlBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#16324F"/>
+      <stop offset="0.52" stop-color="#0F5F5C"/>
+      <stop offset="1" stop-color="#0E7C73"/>
+    </linearGradient>
+    <linearGradient id="vlTick" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#5EEAD4"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="64" height="64" rx="15" fill="url(#vlBg)"/>
+
+  <!-- 二维码定位角：数字凭证 / 动态码 -->
+  <g fill="none" stroke="#5EEAD4" stroke-width="3.4" stroke-linecap="round" opacity="0.95">
+    <path d="M12 25 V19 Q12 12 19 12 H25"/>
+    <path d="M39 12 H45 Q52 12 52 19 V25"/>
+    <path d="M12 39 V45 Q12 52 19 52 H25"/>
+  </g>
+
+  <!-- 通行对勾：核验通过 / 放行 -->
+  <path d="M19 33 L28 42 L46 24" fill="none" stroke="url(#vlTick)" stroke-width="5.4" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- 访客节点：访客与校园的连接点 -->
+  <circle cx="19" cy="33" r="2.4" fill="#5EEAD4"/>
+</svg>

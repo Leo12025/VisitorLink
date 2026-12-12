@@ -29,7 +29,10 @@ function logout() { localStorage.removeItem('vl_token'); logged.value = false; }
 <template>
   <div class="page">
     <div class="hero">
-      <h1>访客通 · H5</h1>
+      <div class="brand">
+        <img src="../assets/visitorlink-icon.svg" alt="访客通" />
+        <span><b>访客通</b><small>VISITORLINK</small></span>
+      </div>
       <p>一码通行 · 安心到访 ｜ 快速功能验证版（与小程序共用同一套 API）</p>
     </div>
 

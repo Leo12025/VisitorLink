@@ -57,7 +57,10 @@ onUnmounted(() => { if (timer) clearInterval(timer); });
 <template>
   <div class="page">
     <div class="card" style="text-align:center">
-      <h2>访客通 · 动态通行码</h2>
+      <div class="brand" style="justify-content:center;margin-bottom:6px">
+        <img src="../assets/visitorlink-icon.svg" alt="访客通" />
+        <span style="text-align:left"><b>访客通</b><small>动态通行码</small></span>
+      </div>
       <p class="codebox">{{pass && pass.status===3 ? '生效中' : '待生效'}} ｜ {{countdown}} 秒后自动刷新 · 请勿截图转发</p>
       <div v-if="qr" style="margin:12px auto"><img :src="qr" alt="通行二维码" /></div>
       <div class="digits">{{pass ? pass.digitalCode : '------'}}</div>

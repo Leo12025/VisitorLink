@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>访客通 VisitorLink · Logo 全场景规范</title>
+<style>
+  :root{
+    --navy:#16324F; --brand:#0F5F5C; --accent:#14B8A6; --light:#5EEAD4;
+    --bg:#f5f7fa; --line:#e5e7eb; --ink:#1f2937; --muted:#6b7280;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;line-height:1.65;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1100px;margin:0 auto;padding:0 24px 90px}
+
+  .hero{background:linear-gradient(120deg,#16324f,#0f5f5c);color:#fff;padding:54px 24px 46px;border-radius:0 0 30px 30px;box-shadow:0 12px 34px rgba(15,95,92,.18)}
+  .hero-in{max-width:1100px;margin:0 auto}
+  .hero h1{margin:18px 0 6px;font-size:36px;letter-spacing:1px}
+  .hero p{margin:0;color:#a7f3d0;font-size:15px}
+  .hero .meta{margin-top:18px;display:flex;gap:10px;flex-wrap:wrap}
+  .hero .meta span{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);padding:5px 12px;border-radius:999px;font-size:12px}
+  .dl{display:inline-flex;gap:10px;margin-top:22px}
+  .dl a{color:#fff;text-decoration:none;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.28);padding:9px 16px;border-radius:10px;font-size:13px;font-weight:600}
+  .dl a:hover{background:rgba(255,255,255,.24)}
+
+  section{margin-top:46px}
+  .sec-hd{display:flex;align-items:baseline;gap:12px;margin-bottom:16px}
+  .sec-hd h2{margin:0;font-size:21px;color:var(--navy)}
+  .sec-hd small{color:var(--muted);font-size:13px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:26px;box-shadow:0 4px 16px rgba(22,50,79,.04)}
+
+  .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+  .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+  .scene{background:#fff;border:1px solid var(--line);border-radius:18px;overflow:hidden;box-shadow:0 4px 16px rgba(22,50,79,.04)}
+  .scene-hd{padding:14px 18px;border-bottom:1px solid var(--line);font-size:13px;font-weight:700;color:var(--navy);display:flex;align-items:center;gap:9px}
+  .scene-hd i{font-style:normal;font-size:11px;color:#fff;background:var(--accent);border-radius:6px;padding:2px 7px;font-weight:700}
+  .stage{padding:22px;display:flex;align-items:center;justify-content:center;min-height:190px}
+
+  .onlight{background:#f8fafc}
+  .ondark{background:linear-gradient(120deg,#0f172a,#16324f)}
+  .onbrand{background:linear-gradient(120deg,#16324f,#0f5f5c)}
+  .onwhite{background:#fff}
+
+  .sizes{display:flex;align-items:flex-end;gap:26px;flex-wrap:wrap}
+  .size{display:flex;flex-direction:column;align-items:center;gap:9px;color:var(--muted);font-size:12px}
+  .size svg{display:block}
+
+  .phone{width:214px;background:#fff;border:7px solid #1f2937;border-radius:26px;overflow:hidden;box-shadow:0 10px 24px rgba(0,0,0,.16)}
+  .phone-bar{background:#fff;color:#111;font-size:10px;padding:7px 12px;display:flex;justify-content:space-between;border-bottom:1px solid #f1f5f9}
+  .phone-app{padding:18px 12px 12px;display:flex;align-items:center;gap:10px}
+  .phone-app b{font-size:16px;color:var(--navy)}
+  .phone-body{background:#f5f7fa;padding:12px}
+  .phone-hero{background:linear-gradient(120deg,#16324f,#0f5f5c);color:#fff;border-radius:12px;padding:14px;font-size:12px}
+  .phone-hero b{display:block;font-size:14px;margin-bottom:4px}
+  .phone-row{background:#fff;border-radius:9px;padding:10px;margin-top:9px;font-size:11px;color:var(--muted);display:flex;justify-content:space-between}
+  .phone-row em{font-style:normal;color:var(--brand);font-weight:700}
+
+  .admin{width:100%;height:180px;display:flex;background:#f8fafc;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  .admin-side{width:52px;background:#16324f;display:flex;flex-direction:column;align-items:center;gap:12px;padding-top:14px}
+  .admin-side span{width:20px;height:4px;background:rgba(255,255,255,.28);border-radius:3px}
+  .admin-side span.on{background:var(--light)}
+  .admin-main{flex:1;display:flex;flex-direction:column}
+  .admin-top{height:52px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 14px}
+  .admin-top .nav{display:flex;gap:12px;font-size:11px;color:var(--muted)}
+  .admin-body{padding:16px;flex:1;background:#f8fafc}
+  .admin-chart{height:100%;border-radius:10px;background:linear-gradient(180deg,#fff,#f0fdfa);border:1px dashed #ccfbf1;display:flex;align-items:center;justify-content:center;color:#0f766e;font-size:12px}
+
+  .h5card{width:100%;max-width:300px;background:linear-gradient(120deg,#16324f,#0f5f5c);border-radius:18px;padding:22px;color:#fff}
+  .h5card p{margin:14px 0 18px;font-size:12px;color:#a7f3d0}
+  .h5card .btn{background:#14b8a6;color:#fff;text-align:center;border-radius:9px;padding:9px;font-size:12px;font-weight:700}
+
+  .screen{width:100%;background:#0f172a;border:1px solid #1e293b;border-radius:14px;padding:22px;color:#e2e8f0}
+  .screen-top{display:flex;align-items:center;justify-content:space-between;padding-bottom:14px;border-bottom:1px solid #1e293b;margin-bottom:20px}
+  .screen-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#14b8a6;box-shadow:0 0 12px #14b8a6;margin-right:7px}
+  .screen-code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:44px;letter-spacing:12px;text-align:center;color:#5eead4;font-weight:700}
+  .screen-tip{text-align:center;color:#64748b;font-size:12px;margin-top:14px}
+
+  .pass{width:100%;max-width:230px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:20px;text-align:center;box-shadow:0 6px 18px rgba(22,50,79,.08)}
+  .pass .num{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:22px;letter-spacing:6px;color:var(--navy);font-weight:700;margin-top:12px}
+  .pass .sub{font-size:11px;color:var(--muted);margin-top:6px}
+
+  .cardname{width:100%;max-width:330px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:24px;display:flex;flex-direction:column;justify-content:space-between;min-height:170px;box-shadow:0 6px 18px rgba(22,50,79,.08)}
+  .cardname .who{font-size:13px;color:var(--navy);font-weight:700}
+  .cardname .who small{display:block;color:var(--muted);font-weight:400;font-size:11px;margin-top:3px}
+
+  .browser{width:100%;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff}
+  .tabs{display:flex;background:#eef1f5;padding:8px 10px 0;gap:6px}
+  .tab{background:#fff;border-radius:8px 8px 0 0;padding:8px 12px;display:flex;align-items:center;gap:7px;font-size:11px;color:#374151}
+  .tab.act{box-shadow:0 -2px 6px rgba(0,0,0,.05)}
+  .browser-body{padding:20px;font-size:12px;color:var(--muted)}
+
+  .doc{width:100%;background:#fff;border:1px solid var(--line);border-radius:8px;padding:28px 26px;min-height:170px}
+  .doc-hd{display:flex;align-items:center;justify-content:space-between;border-bottom:2px solid var(--brand);padding-bottom:12px}
+  .doc-line{height:7px;background:#eef1f5;border-radius:4px;margin-top:14px}
+  .doc-line.s{width:72%}
+  .doc-line.m{width:88%}
+
+  .meaning{display:grid;grid-template-columns:64px 1fr;gap:16px;align-items:center;padding:14px 0;border-bottom:1px solid #f1f5f9}
+  .meaning:last-child{border-bottom:0}
+  .meaning b{display:block;color:var(--navy);font-size:14px}
+  .meaning span{font-size:13px;color:var(--muted)}
+
+  .swatch{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff}
+  .swatch .c{height:74px}
+  .swatch .t{padding:10px 12px;font-size:12px}
+  .swatch .t b{display:block;color:var(--navy)}
+  .swatch .t code{color:var(--muted);font-size:11px}
+
+  .do-dont{display:grid;grid-template-columns:repeat(2,1fr);gap:18px}
+  .rule{padding:18px;border-radius:14px;font-size:13px}
+  .rule.ok{background:#f0fdfa;border:1px solid #ccfbf1;color:#0f766e}
+  .rule.no{background:#fef2f2;border:1px solid #fecaca;color:#b91c1c}
+  .rule b{display:block;margin-bottom:8px;font-size:14px}
+
+  footer{text-align:center;color:var(--muted);font-size:12px;margin-top:54px;padding-top:22px;border-top:1px solid var(--line)}
+  @media(max-width:760px){.grid2,.grid3,.do-dont{grid-template-columns:1fr}.hero h1{font-size:28px}}
+</style>
+</head>
+<body>
+
+<!-- 隐藏的 SVG 符号库：全页复用，保证各场景图形完全一致 -->
+<svg style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true">
+  <defs>
+    <linearGradient id="vlBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#16324F"/><stop offset="0.52" stop-color="#0F5F5C"/><stop offset="1" stop-color="#0E7C73"/>
+    </linearGradient>
+    <linearGradient id="vlTick" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#5EEAD4"/>
+    </linearGradient>
+
+    <symbol id="vl-mark" viewBox="0 0 64 64">
+      <rect width="64" height="64" rx="15" fill="url(#vlBg)"/>
+      <g fill="none" stroke="#5EEAD4" stroke-width="3.4" stroke-linecap="round" opacity="0.95">
+        <path d="M12 25 V19 Q12 12 19 12 H25"/>
+        <path d="M39 12 H45 Q52 12 52 19 V25"/>
+        <path d="M12 39 V45 Q12 52 19 52 H25"/>
+      </g>
+      <path d="M19 33 L28 42 L46 24" fill="none" stroke="url(#vlTick)" stroke-width="5.4" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="19" cy="33" r="2.4" fill="#5EEAD4"/>
+    </symbol>
+
+    <symbol id="vl-mark-solid" viewBox="0 0 64 64">
+      <rect width="64" height="64" rx="15" fill="currentColor"/>
+      <g fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" opacity="0.95">
+        <path d="M12 25 V19 Q12 12 19 12 H25"/>
+        <path d="M39 12 H45 Q52 12 52 19 V25"/>
+        <path d="M12 39 V45 Q12 52 19 52 H25"/>
+      </g>
+      <path d="M19 33 L28 42 L46 24" fill="none" stroke="#fff" stroke-width="5.4" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+
+    <symbol id="vl-mark-line" viewBox="0 0 64 64">
+      <g fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round">
+        <path d="M12 25 V19 Q12 12 19 12 H25"/>
+        <path d="M39 12 H45 Q52 12 52 19 V25"/>
+        <path d="M12 39 V45 Q12 52 19 52 H25"/>
+        <path d="M19 33 L28 42 L46 24" stroke-width="5.4" stroke-linejoin="round"/>
+      </g>
+    </symbol>
+
+    <symbol id="vl-lockup" viewBox="0 0 240 80">
+      <use href="#vl-mark" x="8" y="8" width="64" height="64"/>
+      <text x="88" y="42" font-family="'PingFang SC','Microsoft YaHei',sans-serif" font-size="37" font-weight="800" letter-spacing="1" fill="currentColor">访客通</text>
+      <text x="90" y="62" font-family="Arial,Helvetica,sans-serif" font-size="11" font-weight="600" letter-spacing="4.2" fill="currentColor" opacity="0.78">VISITORLINK</text>
+    </symbol>
+  </defs>
+</svg>
+
+<header class="hero">
+  <div class="hero-in">
+    <svg width="64" height="64" style="display:block"><use href="#vl-mark" width="64" height="64"/></svg>
+    <h1>访客通 VisitorLink · Logo 全场景规范</h1>
+    <p>一处通行，万物相连 —— 面向校园访客治理平台的统一视觉标识</p>
+    <div class="meta"><span>矢量 SVG · 无损缩放</span><span>6 大应用场景</span><span>与项目品牌色一致</span><span>v3.0</span></div>
+    <div class="dl">
+      <a href="visitorlink-logo.svg" download>横版主标 SVG</a>
+      <a href="visitorlink-icon.svg" download>方形图标 SVG</a>
+      <a href="visitorlink-logo-960.png" download>横版主标 PNG</a>
+      <a href="visitorlink-icon-512.png" download>方形图标 PNG</a>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <section>
+    <div class="sec-hd"><h2>设计释义</h2><small>图形由三个语义叠加而成</small></div>
+    <div class="card">
+      <div class="meaning">
+        <svg width="52" height="52"><use href="#vl-mark" width="52" height="52"/></svg>
+        <div><b>二维码定位角</b><span>呼应动态二维码 + 6 位数字码的核心凭证体系，代表"扫码通行"。</span></div>
+      </div>
+      <div class="meaning">
+        <svg width="52" height="52"><use href="#vl-mark" width="52" height="52"/></svg>
+        <div><b>通行对勾</b><span>核验通过、放行的视觉符号；自左下向右上延伸，寓意"顺畅通行"。</span></div>
+      </div>
+      <div class="meaning">
+        <svg width="52" height="52"><use href="#vl-mark" width="52" height="52"/></svg>
+        <div><b>访客连接点</b><span>对勾起点的亮青圆点，代表访客与校园建立连接（VisitorLink）。</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-hd"><h2>标准主标</h2><small>横版图形 + 中英文，用于页面顶栏、文档、物料</small></div>
+    <div class="grid2">
+      <div class="scene"><div class="scene-hd"><i>标准</i>浅色背景</div><div class="stage onlight" style="color:#16324F"><svg width="240" height="80" viewBox="0 0 240 80"><use href="#vl-lockup" width="240" height="80"/></svg></div></div>
+      <div class="scene"><div class="scene-hd"><i>反白</i>深色背景</div><div class="stage ondark" style="color:#FFFFFF"><svg width="240" height="80" viewBox="0 0 240 80"><use href="#vl-lockup" width="240" height="80"/></svg></div></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-hd"><h2>图标与可用尺寸</h2><small>方形图标适配 App / 小程序 / favicon；建议不小于 16px</small></div>
+    <div class="card">
+      <div class="sizes">
+        <div class="size"><svg width="16" height="16"><use href="#vl-mark" width="16" height="16"/></svg>16px</div>
+        <div class="size"><svg width="24" height="24"><use href="#vl-mark" width="24" height="24"/></svg>24px</div>
+        <div class="size"><svg width="32" height="32"><use href="#vl-mark" width="32" height="32"/></svg>32px</div>
+        <div class="size"><svg width="48" height="48"><use href="#vl-mark" width="48" height="48"/></svg>48px</div>
+        <div class="size"><svg width="64" height="64"><use href="#vl-mark" width="64" height="64"/></svg>64px</div>
+        <div class="size"><svg width="96" height="96"><use href="#vl-mark" width="96" height="96"/></svg>96px</div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-hd"><h2>全场景应用</h2><small>覆盖产品所有触点，标识保持一致</small></div>
+    <div class="grid2">
+
+      <div class="scene">
+        <div class="scene-hd"><i>01</i>微信小程序 · 应用图标</div>
+        <div class="stage onwhite">
+          <div class="phone">
+            <div class="phone-bar"><span>9:41</span><span>5G ▰</span></div>
+            <div class="phone-app"><svg width="46" height="46"><use href="#vl-mark" width="46" height="46"/></svg><b>访客通</b></div>
+            <div class="phone-body">
+              <div class="phone-hero"><b>访客通行</b>扫码核验 · 一码通行</div>
+              <div class="phone-row"><span>我的邀约</span><em>2 待处理 ›</em></div>
+              <div class="phone-row"><span>通行凭证</span><em>查看 ›</em></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="scene">
+        <div class="scene-hd"><i>02</i>管理后台 · 顶栏</div>
+        <div class="stage onwhite">
+          <div class="admin">
+            <div class="admin-side"><span class="on"></span><span></span><span></span><span></span></div>
+            <div class="admin-main">
+              <div class="admin-top">
+                <svg width="120" height="40" viewBox="0 0 240 80" style="color:#16324F"><use href="#vl-lockup" width="240" height="80"/></svg>
+                <div class="nav"><span>邀约管理</span><span>通行台账</span><span>规则配置</span></div>
+              </div>
+              <div class="admin-body"><div class="admin-chart">访客通行数据看板</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="scene">
+        <div class="scene-hd"><i>03</i>H5 移动端 · 首页</div>
+        <div class="stage onlight">
+          <div class="h5card">
+            <svg width="150" height="50" viewBox="0 0 240 80" style="color:#fff"><use href="#vl-lockup" width="240" height="80"/></svg>
+            <p>校园访客治理平台<br/>邀约 · 审批 · 通行 · 归档</p>
+            <div class="btn">创建邀约</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="scene">
+        <div class="scene-hd"><i>04</i>门岗核验终端 · 大屏</div>
+        <div class="stage ondark">
+          <div class="screen">
+            <div class="screen-top">
+              <svg width="112" height="38" viewBox="0 0 240 80" style="color:#fff"><use href="#vl-lockup" width="240" height="80"/></svg>
+              <span style="font-size:11px;color:#94a3b8"><i class="screen-dot"></i>核验终端在线</span>
+            </div>
+            <div class="screen-code">382 917</div>
+            <div class="screen-tip">请输入访客 6 位动态码进行核验</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="scene">
+        <div class="scene-hd"><i>05</i>访客通行码 · 物料</div>
+        <div class="stage onlight">
+          <div class="pass">
+            <svg width="120" height="40" viewBox="0 0 240 80" style="color:#16324F"><use href="#vl-lockup" width="240" height="80"/></svg>
+            <svg width="104" height="104" viewBox="0 0 100 100" shape-rendering="crispEdges" style="margin-top:12px">
+              <rect width="100" height="100" fill="#fff"/>
+              <g fill="#16324F">
+                <rect x="4" y="4" width="26" height="26"/><rect x="8" y="8" width="18" height="18" fill="#fff"/><rect x="12" y="12" width="10" height="10"/>
+                <rect x="70" y="4" width="26" height="26"/><rect x="74" y="8" width="18" height="18" fill="#fff"/><rect x="78" y="12" width="10" height="10"/>
+                <rect x="4" y="70" width="26" height="26"/><rect x="8" y="74" width="18" height="18" fill="#fff"/><rect x="12" y="78" width="10" height="10"/>
+                <rect x="36" y="4" width="4" height="4"/><rect x="44" y="4" width="4" height="4"/><rect x="52" y="4" width="8" height="4"/><rect x="62" y="8" width="4" height="4"/>
+                <rect x="36" y="12" width="4" height="4"/><rect x="52" y="16" width="4" height="4"/><rect x="60" y="16" width="8" height="4"/>
+                <rect x="4" y="36" width="4" height="4"/><rect x="16" y="36" width="8" height="4"/><rect x="32" y="36" width="8" height="4"/><rect x="48" y="36" width="4" height="4"/><rect x="60" y="36" width="8" height="4"/><rect x="76" y="36" width="4" height="4"/><rect x="88" y="36" width="8" height="4"/>
+                <rect x="12" y="44" width="4" height="4"/><rect x="28" y="44" width="8" height="4"/><rect x="44" y="44" width="8" height="4"/><rect x="64" y="44" width="4" height="4"/><rect x="80" y="44" width="8" height="4"/>
+                <rect x="4" y="52" width="8" height="4"/><rect x="20" y="52" width="4" height="4"/><rect x="36" y="52" width="8" height="4"/><rect x="56" y="52" width="8" height="4"/><rect x="76" y="52" width="4" height="4"/><rect x="92" y="52" width="4" height="4"/>
+                <rect x="16" y="60" width="8" height="4"/><rect x="32" y="60" width="4" height="4"/><rect x="48" y="60" width="4" height="4"/><rect x="68" y="60" width="8" height="4"/><rect x="84" y="60" width="8" height="4"/>
+                <rect x="36" y="70" width="4" height="4"/><rect x="44" y="70" width="8" height="4"/><rect x="60" y="70" width="4" height="4"/><rect x="76" y="70" width="8" height="4"/><rect x="92" y="70" width="4" height="4"/>
+                <rect x="32" y="78" width="8" height="4"/><rect x="52" y="78" width="4" height="4"/><rect x="64" y="78" width="8" height="4"/><rect x="84" y="78" width="4" height="4"/>
+                <rect x="36" y="86" width="4" height="4"/><rect x="48" y="86" width="8" height="4"/><rect x="68" y="86" width="4" height="4"/><rect x="80" y="86" width="8" height="4"/>
+                <rect x="4" y="92" width="4" height="4"/><rect x="20" y="92" width="8" height="4"/><rect x="40" y="92" width="4" height="4"/><rect x="60" y="92" width="8" height="4"/><rect x="88" y="92" width="8" height="4"/>
+              </g>
+            </svg>
+            <div class="num">382917</div>
+            <div class="sub">访客通行凭证 · 60 秒刷新</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="scene">
+        <div class="scene-hd"><i>06</i>名片 / 对外物料</div>
+        <div class="stage onlight">
+          <div class="cardname">
+            <svg width="180" height="60" viewBox="0 0 240 80" style="color:#16324F"><use href="#vl-lockup" width="240" height="80"/></svg>
+            <div class="who">校园访客治理平台<small>邀约 · 审批 · 通行 · 归档</small></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="scene">
+        <div class="scene-hd"><i>07</i>浏览器 favicon</div>
+        <div class="stage onlight">
+          <div class="browser">
+            <div class="tabs"><div class="tab act"><svg width="16" height="16"><use href="#vl-mark" width="16" height="16"/></svg>访客通 · 管理台</div><div class="tab">新标签页</div></div>
+            <div class="browser-body">16 / 32 / 48px 下图形仍清晰可辨，适合作为站点图标。</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="scene">
+        <div class="scene-hd"><i>08</i>文档 / 报告页眉</div>
+        <div class="stage onwhite">
+          <div class="doc">
+            <div class="doc-hd"><svg width="156" height="52" viewBox="0 0 240 80" style="color:#16324F"><use href="#vl-lockup" width="240" height="80"/></svg><span style="font-size:11px;color:#6b7280">访客通 v3.0</span></div>
+            <div class="doc-line m"></div><div class="doc-line s"></div><div class="doc-line"></div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-hd"><h2>单色与反白</h2><small>用于印刷、雕刻、传真及单色屏幕</small></div>
+    <div class="grid3">
+      <div class="scene"><div class="scene-hd"><i>A</i>单色实心（深蓝）</div><div class="stage onwhite" style="color:#16324F"><svg width="72" height="72"><use href="#vl-mark-solid" width="72" height="72"/></svg></div></div>
+      <div class="scene"><div class="scene-hd"><i>B</i>线稿（单色）</div><div class="stage onwhite" style="color:#16324F"><svg width="72" height="72"><use href="#vl-mark-line" width="72" height="72"/></svg></div></div>
+      <div class="scene"><div class="scene-hd"><i>C</i>反白（深色底）</div><div class="stage ondark" style="color:#FFFFFF"><svg width="72" height="72"><use href="#vl-mark-line" width="72" height="72"/></svg></div></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-hd"><h2>安全间距与最小尺寸</h2><small>保证标识在任何环境下不被干扰</small></div>
+    <div class="grid2">
+      <div class="card">
+        <div style="font-size:13px;color:var(--navy);font-weight:700;margin-bottom:14px">安全间距</div>
+        <div class="stage onwhite" style="padding:18px">
+          <svg width="180" height="120" viewBox="0 0 180 120">
+            <rect x="10" y="10" width="160" height="100" fill="none" stroke="#fecaca" stroke-dasharray="4 4"/>
+            <rect x="30" y="30" width="120" height="60" fill="none" stroke="#14b8a6" stroke-dasharray="3 3"/>
+            <use href="#vl-mark" x="42" y="38" width="44" height="44"/>
+            <text x="94" y="60" font-size="15" font-weight="800" fill="#16324F" font-family="sans-serif">访客通</text>
+            <text x="95" y="74" font-size="6" letter-spacing="1.5" fill="#0F5F5C" font-family="sans-serif">VISITORLINK</text>
+          </svg>
+        </div>
+        <div style="font-size:12px;color:var(--muted);margin-top:10px">四周留白不小于图标高度的 1/4（图中青色虚线框）。</div>
+      </div>
+      <div class="card">
+        <div style="font-size:13px;color:var(--navy);font-weight:700;margin-bottom:14px">最小尺寸建议</div>
+        <div class="meaning"><svg width="48" height="48"><use href="#vl-mark" width="48" height="48"/></svg><div><b>数字端最小 16px</b><span>favicon、列表图标可至 16px，但勿再缩小。</span></div></div>
+        <div class="meaning"><svg width="80" height="27" viewBox="0 0 240 80"><use href="#vl-lockup" width="240" height="80"/></svg><div><b>横版主标最小宽 120px</b><span>低于此尺寸请使用方形图标。</span></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-hd"><h2>品牌配色</h2><small>与项目现有主题变量完全一致</small></div>
+    <div class="grid3">
+      <div class="swatch"><div class="c" style="background:#16324F"></div><div class="t"><b>深海蓝 Navy</b><code>#16324F · --navy</code></div></div>
+      <div class="swatch"><div class="c" style="background:#0F5F5C"></div><div class="t"><b>品牌青 Brand</b><code>#0F5F5C · --brand</code></div></div>
+      <div class="swatch"><div class="c" style="background:#14B8A6"></div><div class="t"><b>强调青 Accent</b><code>#14B8A6 · --accent</code></div></div>
+      <div class="swatch"><div class="c" style="background:#5EEAD4"></div><div class="t"><b>亮青 Light</b><code>#5EEAD4</code></div></div>
+      <div class="swatch"><div class="c" style="background:#F5F7FA;border-bottom:1px solid #e5e7eb"></div><div class="t"><b>背景色 Background</b><code>#F5F7FA · --bg</code></div></div>
+      <div class="swatch"><div class="c" style="background:#1F2937"></div><div class="t"><b>正文 Ink</b><code>#1F2937 · --ink</code></div></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-hd"><h2>使用规范</h2></div>
+    <div class="do-dont">
+      <div class="rule ok"><b>✓ 推荐做法</b>保持图形与文字比例；使用标准配色；在深色背景使用反白文字版；留足安全间距。</div>
+      <div class="rule no"><b>✕ 避免做法</b>不要拉伸变形、旋转图形；不要随意更换配色；不要在复杂背景上直接使用；不要加描边或阴影特效。</div>
+    </div>
+  </section>
+
+  <footer>访客通 VisitorLink · 品牌标识规范 · 基于项目 v3.0 设计</footer>
+</div>
+</body>
+</html>

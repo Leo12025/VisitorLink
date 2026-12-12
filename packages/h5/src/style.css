@@ -7,6 +7,12 @@ a{color:var(--brand);text-decoration:none}
 .hero{background:linear-gradient(120deg,#16324f,#0f5f5c);color:#fff;border-radius:18px;padding:24px;margin-bottom:16px}
 .hero h1{margin:0 0 6px;font-size:24px}
 .hero p{margin:0;opacity:.8;font-size:13px}
+.brand{display:flex;align-items:center;gap:12px}
+.brand img{width:46px;height:46px;border-radius:12px;flex:none;object-fit:contain}
+.brand b{display:block;font-size:21px;line-height:1.25}
+.brand small{display:block;font-size:10px;letter-spacing:2.4px;opacity:.75;margin-top:2px}
+.card .brand b{color:var(--navy)}
+.card .brand small{color:var(--brand);opacity:.85}
 .card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:14px}
 .card h2{margin:0 0 14px;font-size:17px;color:var(--navy)}
 label{display:block;font-size:13px;color:var(--muted);margin:12px 0 6px}

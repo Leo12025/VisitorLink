@@ -73,7 +73,7 @@ onUnmounted(stopScan);
 <template>
   <div class="verify-page">
     <header>
-      <div class="brand"><span class="dot"></span> 访客通 · 核验终端</div>
+      <div class="brand"><img class="mark" src="../assets/visitorlink-icon.svg" alt="" /><span class="dot"></span> 访客通 · 核验终端</div>
       <div class="clock">{{new Date().toLocaleTimeString('zh-CN',{hour12:false})}}</div>
     </header>
 
@@ -110,6 +110,7 @@ onUnmounted(stopScan);
 .verify-page{min-height:100vh;background:#0f172a;color:#e2e8f0;padding:0 24px 20px}
 header{display:flex;align-items:center;justify-content:space-between;padding:20px 0;border-bottom:1px solid #1e293b}
 .brand{font-size:22px;font-weight:600;display:flex;align-items:center;gap:10px}
+.brand img.mark{width:32px;height:32px;border-radius:8px;flex:none}
 .dot{width:12px;height:12px;border-radius:50%;background:#14b8a6;box-shadow:0 0 12px #14b8a6}
 .clock{font-size:20px;font-family:monospace;color:#94a3b8}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:30px;max-width:1100px;margin-left:auto;margin-right:auto}
