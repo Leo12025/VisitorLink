@@ -8,6 +8,26 @@ import { notify } from '../common/notification.service';
 /** 免登录公开接口：访客扫码专属码/固定码后进入，不暴露任何敏感字段 */
 @Controller('api/v1/public')
 export class PublicController {
+  /** 登录页租户选择列表：只返回身份与品牌字段，不返回任何敏感配置 */
+  @Get('tenants')
+  async tenants(@Query('keyword') keyword?: string) {
+    const kw = (keyword || '').trim();
+    const rows: any[] = await db.platformQuery(
+      `SELECT code, name, short_name, logo_url, brand_color
+       FROM tenant
+       WHERE status = 1 AND (? = '' OR code LIKE ? OR name LIKE ? OR short_name LIKE ?)
+       ORDER BY id LIMIT 50`,
+      [kw, `%${kw}%`, `%${kw}%`, `%${kw}%`]
+    );
+    return rows.map((t) => ({
+      code: t.code,
+      name: t.name,
+      shortName: t.short_name || t.name,
+      logoUrl: t.logo_url || '',
+      brandColor: t.brand_color || '#0f766e',
+    }));
+  }
+
   /** 登录页按学校编码读取公开品牌信息，不返回任何敏感配置 */
   @Get('tenant-brand')
   async tenantBrand(@Query('tenantCode') tenantCode: string) {

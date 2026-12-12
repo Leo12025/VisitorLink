@@ -29,6 +29,11 @@ function assert(cond, msg) {
   const brandMissing = await api('/api/v1/public/tenant-brand?tenantCode=missing');
   assert(brandMissing.code !== 0, '未知租户品牌查询被拒');
 
+  const tenantOptions = await api('/api/v1/public/tenants');
+  assert(tenantOptions.code === 0 && tenantOptions.data.some((t) => t.code === 'shiyan') && tenantOptions.data.every((t) => !('password' in t)), '公开租户选项列表');
+  const tenantSearch = await api(`/api/v1/public/tenants?keyword=${encodeURIComponent('实验')}`);
+  assert(tenantSearch.code === 0 && tenantSearch.data.some((t) => t.code === 'shiyan'), '租户选项搜索');
+
   const emp = await api('/api/v1/auth/employee-login', { method: 'POST', body: { tenantCode: 'shiyan', phone: '13800000002', password: 'Teacher@123456' } });
   assert(emp.code === 0 && emp.data.token && emp.data.user.role === 1, '员工登录');
   const e = emp.data.token;

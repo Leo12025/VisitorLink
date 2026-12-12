@@ -13,6 +13,8 @@ const login = ref({ tenantCode: 'shiyan', phone: '13800000001', password: 'Admin
 const employeeLogin = ref({ tenantCode: 'shiyan', phone: '13800000002', password: 'Teacher@123456' });
 const platformLogin = ref({ username: 'admin', password: 'VisitorLink@2026!' });
 const tenantBrand = ref<any>(null);
+const linkedTenantCode = ref('');
+const tenantOptions = ref<any[]>([]);
 const menu = ref(loginMode.value === 'platform' ? 'tenants' : (loginMode.value === 'employee' ? 'employee-invitations' : 'dashboard'));
 const dashboard = ref<any>({});
 const invitations = ref<any[]>([]);
@@ -138,19 +140,65 @@ async function loadTenantBrand(code: string) {
   }
 }
 
+async function loadTenantOptions(keyword = '') {
+  try {
+    const rows: any[] = await api.get(`/public/tenants?keyword=${encodeURIComponent(keyword)}`);
+    tenantOptions.value = rows.map((t) => ({
+      value: t.code,
+      label: `${t.name}（${t.code}）`,
+      name: t.name,
+      logoUrl: t.logoUrl || '',
+      brandColor: t.brandColor || '#0f766e',
+    }));
+  } catch {
+    tenantOptions.value = [];
+  }
+}
+
+function queryTenantSuggestions(queryString: string, cb: (options: any[]) => void) {
+  void loadTenantOptions(queryString).then(() => cb(tenantOptions.value));
+}
+
+function rememberTenantCode(code: string) {
+  const normalized = (code || '').trim();
+  if (!normalized) { tenantBrand.value = null; return; }
+  localStorage.setItem('vl_last_tenant_code', normalized);
+  void loadTenantBrand(normalized);
+}
+
+function selectTenant(item: any) {
+  const code = (item?.value || '').trim();
+  if (!code) return;
+  login.value.tenantCode = code;
+  employeeLogin.value.tenantCode = code;
+  rememberTenantCode(code);
+}
+
 function applyLinkedTenant() {
   if (typeof window === 'undefined') return;
   const params = new URLSearchParams(window.location.search);
   const code = (params.get('tenantCode') || params.get('tenant') || params.get('school') || params.get('code') || '').trim();
   if (!code) return;
+  linkedTenantCode.value = code;
   login.value.tenantCode = code;
   employeeLogin.value.tenantCode = code;
   switchLoginMode('tenant');
-  void loadTenantBrand(code);
+  rememberTenantCode(code);
 }
 
 onMounted(async () => {
-  if (!loggedIn.value) applyLinkedTenant();
+  if (!loggedIn.value) {
+    applyLinkedTenant();
+    if (!linkedTenantCode.value) {
+      const last = localStorage.getItem('vl_last_tenant_code');
+      if (last) {
+        login.value.tenantCode = last;
+        employeeLogin.value.tenantCode = last;
+        void loadTenantBrand(last);
+      }
+    }
+  }
+  void loadTenantOptions();
   if (loginMode.value === 'platform') { if (platformToken.value) await loadPlatform(); }
   else if (loginMode.value === 'employee') { if (employeeToken.value) await loadEmployee(); }
   else if (token.value) await load();
@@ -287,16 +335,28 @@ const statusText: any = { 0: '草稿', 1: '待审批', 2: '待生效', 3: '生�
         <button :class="{ active: loginMode === 'employee' }" @click="switchLoginMode('employee')">员工登录</button>
         <button :class="{ active: loginMode === 'tenant' }" @click="switchLoginMode('tenant')">租户管理员登录</button>
       </div>
-      <button class="platform-link" :class="{ active: loginMode === 'platform' }" @click="switchLoginMode('platform')">平台管理员登录</button>
+      <button v-if="!linkedTenantCode" class="platform-link" :class="{ active: loginMode === 'platform' }" @click="switchLoginMode('platform')">平台管理员登录</button>
       <div class="scope-note">{{ scopeText }}</div>
-      <el-form v-if="loginMode === 'employee'" label-width="80px" style="margin-top:18px">
-        <el-form-item label="学校编码"><el-input v-model="employeeLogin.tenantCode" placeholder="shiyan" /></el-form-item>
+      <el-form v-if="loginMode === 'employee'" label-width="100px" style="margin-top:18px">
+        <el-form-item label="学校编码 / 名称">
+          <el-autocomplete v-model="employeeLogin.tenantCode" :fetch-suggestions="queryTenantSuggestions" :trigger-on-focus="true" value-key="value" clearable placeholder="输入编码或选择学校" style="width:100%" @select="selectTenant" @change="rememberTenantCode">
+            <template #default="{ item }">
+              <div class="tenant-option"><span>{{ item.label }}</span><code>{{ item.value }}</code></div>
+            </template>
+          </el-autocomplete>
+        </el-form-item>
         <el-form-item label="手机号"><el-input v-model="employeeLogin.phone" placeholder="13800000002" /></el-form-item>
         <el-form-item label="密码"><el-input v-model="employeeLogin.password" type="password" show-password placeholder="Teacher@123456" /></el-form-item>
         <el-button type="primary" style="width:100%" @click="doEmployeeLogin">进入员工工作台</el-button>
       </el-form>
-      <el-form v-else-if="loginMode === 'tenant'" label-width="80px" style="margin-top:18px">
-        <el-form-item label="学校编码"><el-input v-model="login.tenantCode" placeholder="shiyan" /></el-form-item>
+      <el-form v-else-if="loginMode === 'tenant'" label-width="100px" style="margin-top:18px">
+        <el-form-item label="学校编码 / 名称">
+          <el-autocomplete v-model="login.tenantCode" :fetch-suggestions="queryTenantSuggestions" :trigger-on-focus="true" value-key="value" clearable placeholder="输入编码或选择学校" style="width:100%" @select="selectTenant" @change="rememberTenantCode">
+            <template #default="{ item }">
+              <div class="tenant-option"><span>{{ item.label }}</span><code>{{ item.value }}</code></div>
+            </template>
+          </el-autocomplete>
+        </el-form-item>
         <el-form-item label="手机号"><el-input v-model="login.phone" placeholder="13800000001" /></el-form-item>
         <el-form-item label="密码"><el-input v-model="login.password" type="password" show-password placeholder="Admin@123456" /></el-form-item>
         <el-button type="primary" style="width:100%" @click="doLogin">进入租户管理台</el-button>
@@ -614,6 +674,8 @@ body { margin: 0; font-family: "MiSans VF", "MiSans", -apple-system, "PingFang S
 .login-tabs button.active { border-color: var(--brand-color, #0f5f5c); background: var(--brand-color, #0f5f5c); color: #fff; font-weight: 600; }
 .platform-link { display: inline-block; margin: 8px auto 12px; padding: 0; border: none; background: none; cursor: pointer; font-size: 12px; color: #6b7280; text-decoration: underline; }
 .platform-link.active { color: var(--brand-color, #0f766e); font-weight: 700; }
+.tenant-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.tenant-option code { color: #94a3b8; font-size: 11px; }
 .tenant-brand-card { display: flex; align-items: center; gap: 12px; text-align: left; padding: 12px; margin-bottom: 16px; border-radius: 10px; background: #f8fafc; border: 1px solid #e2e8f0; }
 .tenant-logo { width: 40px; height: 40px; border-radius: 10px; object-fit: contain; flex: none; }
 .tenant-logo-text { display: flex; align-items: center; justify-content: center; background: var(--brand-color, #0f5f5c); color: #fff; font-weight: 700; font-size: 14px; }
