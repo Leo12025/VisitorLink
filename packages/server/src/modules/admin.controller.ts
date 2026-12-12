@@ -1,4 +1,5 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import * as bcrypt from 'bcryptjs';
 import { db } from '../common/db';
 import { JwtGuard, RolesGuard, Roles } from '../common/guards';
 import { bizError } from '../common/response';
@@ -11,6 +12,41 @@ import { getGateway, saveCredential } from '../channels/channel.gateway';
 @UseGuards(JwtGuard, RolesGuard)
 @Roles(3) // 管理接口默认仅租户管理员（role=3）；门岗只读台账见对应方法覆盖
 export class AdminController {
+  private normalizeRole(value: any) {
+    const role = Number(value);
+    if (![1, 3, 4].includes(role)) bizError('角色仅支持教职工、租户管理员或门岗', 40001);
+    return role;
+  }
+
+  private normalizePassword(value: any) {
+    const password = String(value || '');
+    if (password.length < 6) bizError('密码至少 6 位', 40001);
+    return password;
+  }
+
+  private async assertPhoneAvailable(phone: string, excludeId = 0) {
+    const rows: any[] = await db.query(
+      'SELECT id FROM person WHERE tenant_id = :tenantId AND phone = :phone AND id <> :excludeId LIMIT 1',
+      { phone, excludeId }
+    );
+    if (rows.length) bizError('该手机号已在本校人员中存在', 40900);
+  }
+
+  private async getPerson(id: string) {
+    const rows: any[] = await db.query(
+      'SELECT id, name, phone, role, status FROM person WHERE tenant_id = :tenantId AND id = :id LIMIT 1',
+      { id }
+    );
+    if (!rows.length) bizError('人员不存在', 40400);
+    return rows[0];
+  }
+
+  private assertNotSelf(req: any, target: any) {
+    if (Number(target.id) === Number(req.user?.userId)) {
+      bizError('不可修改当前登录账号的角色或状态，请由其他管理员操作', 40300);
+    }
+  }
+
   @Get('entry-codes')
   async codes() {
     const rows: any[] = await db.query('SELECT * FROM entry_code WHERE tenant_id = :tenantId ORDER BY code_type, scene_id', {});
@@ -96,7 +132,66 @@ export class AdminController {
 
   @Get('persons')
   async persons() {
-    return db.query('SELECT id, name, phone, role, is_minor, status FROM person WHERE tenant_id = :tenantId ORDER BY id LIMIT 200', {});
+    return db.query(
+      'SELECT id, name, phone, role, is_minor, status, created_at FROM person WHERE tenant_id = :tenantId ORDER BY id LIMIT 200',
+      {}
+    );
+  }
+
+  @Post('persons')
+  async createPerson(@Req() req: any, @Body() body: any) {
+    const name = String(body.name || '').trim();
+    const phone = String(body.phone || '').trim();
+    const role = this.normalizeRole(body.role);
+    const password = this.normalizePassword(body.password);
+    const status = Number(body.status ?? 1) === 0 ? 0 : 1;
+    if (!name || !phone) bizError('姓名和手机号必填', 40001);
+    await this.assertPhoneAvailable(phone);
+    const passwordHash = await bcrypt.hash(password, 10);
+    const result = await db.execute(
+      `INSERT INTO person (tenant_id, name, phone, role, status, password_hash)
+       VALUES (:tenantId, :name, :phone, :role, :status, :passwordHash)`,
+      { name, phone, role, status, passwordHash }
+    );
+    await audit(req.user.tenantId, req.user.userId, 'person.create', String(result.insertId), { role, phone, status });
+    return { id: Number(result.insertId) };
+  }
+
+  @Put('persons/:id')
+  async updatePerson(@Req() req: any, @Param('id') id: string, @Body() body: any) {
+    const target = await this.getPerson(id);
+    const role = body.role !== undefined ? this.normalizeRole(body.role) : Number(target.role);
+    const status = body.status !== undefined ? (Number(body.status) === 0 ? 0 : 1) : Number(target.status);
+    if (role !== Number(target.role) || status !== Number(target.status)) this.assertNotSelf(req, target);
+    const name = body.name !== undefined ? String(body.name || '').trim() : target.name;
+    const phone = body.phone !== undefined ? String(body.phone || '').trim() : target.phone;
+    if (!name || !phone) bizError('姓名和手机号不能为空', 40001);
+    await this.assertPhoneAvailable(phone, Number(id));
+    await db.execute(
+      'UPDATE person SET name = :name, phone = :phone, role = :role, status = :status WHERE tenant_id = :tenantId AND id = :id',
+      { name, phone, role, status, id }
+    );
+    await audit(req.user.tenantId, req.user.userId, 'person.update', id, { role, status, name, phone });
+    return { ok: true };
+  }
+
+  @Post('persons/:id/status')
+  async setPersonStatus(@Req() req: any, @Param('id') id: string, @Body() body: any) {
+    const target = await this.getPerson(id);
+    this.assertNotSelf(req, target);
+    const status = Number(body.status) === 0 ? 0 : 1;
+    await db.execute('UPDATE person SET status = :status WHERE tenant_id = :tenantId AND id = :id', { status, id });
+    await audit(req.user.tenantId, req.user.userId, 'person.status', id, { status });
+    return { ok: true };
+  }
+
+  @Post('persons/:id/reset-password')
+  async resetPersonPassword(@Req() req: any, @Param('id') id: string, @Body() body: any) {
+    await this.getPerson(id);
+    const passwordHash = await bcrypt.hash(this.normalizePassword(body.password), 10);
+    await db.execute('UPDATE person SET password_hash = :passwordHash WHERE tenant_id = :tenantId AND id = :id', { passwordHash, id });
+    await audit(req.user.tenantId, req.user.userId, 'person.password.reset', id);
+    return { ok: true };
   }
 
   @Get('areas')

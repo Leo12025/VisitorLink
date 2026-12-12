@@ -34,6 +34,28 @@ function assert(cond, msg) {
   const tenantSearch = await api(`/api/v1/public/tenants?keyword=${encodeURIComponent('实验')}`);
   assert(tenantSearch.code === 0 && tenantSearch.data.some((t) => t.code === 'shiyan'), '租户选项搜索');
 
+  const staffPhone = `137${String(Date.now()).slice(-8)}`;
+  const staff = await api('/api/v1/admin/persons', { method: 'POST', token: a, body: { name: '冒烟员工', phone: staffPhone, role: 1, password: 'Temp@123456' } });
+  assert(staff.code === 0 && staff.data.id, '管理员新增员工成功');
+  const staffDuplicate = await api('/api/v1/admin/persons', { method: 'POST', token: a, body: { name: '重复员工', phone: staffPhone, role: 1, password: 'Temp@123456' } });
+  assert(staffDuplicate.code !== 0, '同校重复手机号被拒');
+  const staffLogin = await api('/api/v1/auth/employee-login', { method: 'POST', body: { tenantCode: 'shiyan', phone: staffPhone, password: 'Temp@123456' } });
+  assert(staffLogin.code === 0 && staffLogin.data.user.role === 1, '新员工可登录员工端');
+  const staffReset = await api(`/api/v1/admin/persons/${staff.data.id}/reset-password`, { method: 'POST', token: a, body: { password: 'NewPass@123456' } });
+  assert(staffReset.code === 0, '管理员重置员工密码');
+  const staffRelogin = await api('/api/v1/auth/employee-login', { method: 'POST', body: { tenantCode: 'shiyan', phone: staffPhone, password: 'NewPass@123456' } });
+  assert(staffRelogin.code === 0, '重置后新员工可登录');
+  const staffRole = await api(`/api/v1/admin/persons/${staff.data.id}`, { method: 'PUT', token: a, body: { role: 4 } });
+  assert(staffRole.code === 0, '员工角色调整为门岗');
+  const gateRelogin = await api('/api/v1/auth/admin-login', { method: 'POST', body: { tenantCode: 'shiyan', phone: staffPhone, password: 'NewPass@123456' } });
+  assert(gateRelogin.code === 0 && gateRelogin.data.user.role === 4, '门岗角色可用管理入口登录');
+  const staffDisabled = await api(`/api/v1/admin/persons/${staff.data.id}/status`, { method: 'POST', token: a, body: { status: 0 } });
+  assert(staffDisabled.code === 0, '管理员停用人员成功');
+  const disabledLogin = await api('/api/v1/auth/admin-login', { method: 'POST', body: { tenantCode: 'shiyan', phone: staffPhone, password: 'NewPass@123456' } });
+  assert(disabledLogin.code !== 0, '停用账号无法登录');
+  const selfGuard = await api(`/api/v1/admin/persons/${t1.data.user.id}`, { method: 'PUT', token: a, body: { role: 1 } });
+  assert(selfGuard.code !== 0, '不可修改当前管理员自身角色');
+
   const emp = await api('/api/v1/auth/employee-login', { method: 'POST', body: { tenantCode: 'shiyan', phone: '13800000002', password: 'Teacher@123456' } });
   assert(emp.code === 0 && emp.data.token && emp.data.user.role === 1, '员工登录');
   const e = emp.data.token;

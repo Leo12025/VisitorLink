@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue';
-import { ElMessage } from 'element-plus';
+import { ElMessage, ElMessageBox } from 'element-plus';
 import api from './api';
 
 type LoginMode = 'employee' | 'tenant' | 'platform';
@@ -29,6 +29,10 @@ const templates = ref<any[]>([]);
 const openCredentials = ref<any[]>([]);
 const operationLogs = ref<any[]>([]);
 const platformAudit = ref<any[]>([]);
+const persons = ref<any[]>([]);
+const personForm = ref<any>({ name: '', phone: '', role: 1, password: '', status: 1 });
+const personEditId = ref<number | null>(null);
+const personMsg = ref('');
 const myInvitations = ref<any[]>([]);
 const employeeScene = ref('');
 const employeeMsg = ref('');
@@ -46,6 +50,7 @@ const templateForm = ref({ channelType: 'all', code: 'invitation_created', conte
 
 const tenantMenus = [
   { key: 'dashboard', label: '概览', icon: '📊' },
+  { key: 'persons', label: '人员管理', icon: '👥' },
   { key: 'invitations', label: '邀约与登记', icon: '📋' },
   { key: 'approvals', label: '审批待办', icon: '✅' },
   { key: 'codes', label: '码物料', icon: '🔳' },
@@ -101,13 +106,13 @@ const tenantCapabilities = computed(() => loginMode.value === 'employee'
 async function load() {
   try {
     if (!token.value) return;
-    const [d, i, a, c, l, r, ch, bl, tpl, keys, ops] = await Promise.all([
-      api.get('/admin/dashboard'), api.get('/admin/invitations'), api.get('/approvals/pending'),
+    const [d, p, i, a, c, l, r, ch, bl, tpl, keys, ops] = await Promise.all([
+      api.get('/admin/dashboard'), api.get('/admin/persons'), api.get('/admin/invitations'), api.get('/approvals/pending'),
       api.get('/admin/entry-codes'), api.get('/admin/logs'), api.get('/admin/rules'), api.get('/admin/channels'),
       api.get('/admin/blacklist'), api.get('/admin/notification-templates'),
       api.get('/admin/open-api-credentials'), api.get('/admin/operation-logs'),
     ]);
-    dashboard.value = d; invitations.value = i; approvals.value = a; codes.value = c;
+    dashboard.value = d; persons.value = p; invitations.value = i; approvals.value = a; codes.value = c;
     logs.value = l; rules.value = r || {}; channels.value = ch;
     blacklist.value = bl; templates.value = tpl; openCredentials.value = keys; operationLogs.value = ops;
   } catch (e: any) { ElMessage.error(e.message); }
@@ -252,6 +257,57 @@ async function addBlacklist() { await api.post('/admin/blacklist', blackForm.val
 async function removeBlacklist(id: number) { await api.delete(`/admin/blacklist/${id}`); ElMessage.success('已移出黑名单'); await load(); }
 async function saveTemplate() { await api.put('/admin/notification-templates', templateForm.value); ElMessage.success('模板已保存'); await load(); }
 async function toggleTemplate(id: number) { await api.post(`/admin/notification-templates/${id}/toggle`, {}); await load(); }
+
+function resetPersonForm() {
+  personEditId.value = null;
+  personForm.value = { name: '', phone: '', role: 1, password: '', status: 1 };
+}
+function editPerson(row: any) {
+  personEditId.value = row.id;
+  personForm.value = { name: row.name, phone: row.phone, role: row.role, password: '', status: row.status };
+  personMsg.value = '';
+}
+async function savePerson() {
+  personMsg.value = '';
+  try {
+    const payload: any = {
+      name: personForm.value.name,
+      phone: personForm.value.phone,
+      role: Number(personForm.value.role),
+      status: Number(personForm.value.status),
+    };
+    if (personEditId.value) {
+      await api.put(`/admin/persons/${personEditId.value}`, payload);
+      ElMessage.success('人员信息已更新');
+    } else {
+      payload.password = personForm.value.password;
+      await api.post('/admin/persons', payload);
+      ElMessage.success('人员已新增');
+    }
+    resetPersonForm();
+    await load();
+  } catch (e: any) { personMsg.value = e.message; }
+}
+async function togglePersonStatus(row: any) {
+  try {
+    await api.post(`/admin/persons/${row.id}/status`, { status: row.status ? 0 : 1 });
+    ElMessage.success(row.status ? '已停用' : '已启用');
+    await load();
+  } catch (e: any) { ElMessage.error(e.message); }
+}
+async function resetPersonPassword(row: any) {
+  try {
+    const { value } = await ElMessageBox.prompt(`为「${row.name}」设置新密码（至少 6 位）`, '重置密码', {
+      inputType: 'password',
+      inputPattern: /.{6,}/,
+      inputErrorMessage: '密码至少 6 位',
+    });
+    await api.post(`/admin/persons/${row.id}/reset-password`, { password: value });
+    ElMessage.success('密码已重置');
+  } catch (e: any) {
+    if (e !== 'cancel' && e !== 'close') ElMessage.error(e.message || '操作失败');
+  }
+}
 async function createOpenCredential() {
   const r = await api.post('/admin/open-api-credentials', {});
   ElMessage.success(`密钥已创建，请立即保存：${r.appSecret}`);
@@ -310,6 +366,7 @@ async function copyScene() {
 }
 
 const statusText: any = { 0: '草稿', 1: '待审批', 2: '待生效', 3: '生效中', 4: '已完成', 5: '已取消', 6: '已驳回', 7: '待监护人确认' };
+const roleText: any = { 1: '教职工', 2: '访客', 3: '租户管理员', 4: '门岗', 5: '监护人' };
 </script>
 
 <template>
@@ -460,6 +517,43 @@ const statusText: any = { 0: '草稿', 1: '待审批', 2: '待生效', 3: '生�
             <el-button @click="menu='codes'">码物料下载</el-button>
           </el-card>
         </div>
+
+        <el-card v-else-if="menu === 'persons'">
+          <template #header>人员管理（仅本校）</template>
+          <div class="msg">角色说明：教职工仅管理本人邀约；租户管理员可管理本校配置与审批；门岗可核验与审批。不可修改当前登录账号的角色或停用自己。</div>
+          <el-form :model="personForm" label-width="90px" style="max-width:640px;margin-top:12px">
+            <el-form-item label="姓名"><el-input v-model="personForm.name" placeholder="姓名" /></el-form-item>
+            <el-form-item label="手机号"><el-input v-model="personForm.phone" placeholder="手机号" /></el-form-item>
+            <el-form-item label="角色">
+              <el-select v-model="personForm.role" style="width:100%">
+                <el-option :value="1" label="教职工" />
+                <el-option :value="3" label="租户管理员" />
+                <el-option :value="4" label="门岗" />
+              </el-select>
+            </el-form-item>
+            <el-form-item v-if="!personEditId" label="初始密码"><el-input v-model="personForm.password" type="password" show-password placeholder="至少 6 位" /></el-form-item>
+            <el-form-item label="状态"><el-switch v-model="personForm.status" :active-value="1" :inactive-value="0" active-text="启用" inactive-text="停用" /></el-form-item>
+            <el-form-item>
+              <el-button type="primary" @click="savePerson">{{ personEditId ? '保存修改' : '新增人员' }}</el-button>
+              <el-button v-if="personEditId" @click="resetPersonForm">取消编辑</el-button>
+            </el-form-item>
+          </el-form>
+          <div v-if="personMsg" class="msg err">{{ personMsg }}</div>
+          <el-table :data="persons" border size="small" style="margin-top:12px">
+            <el-table-column prop="name" label="姓名" />
+            <el-table-column prop="phone" label="手机号" />
+            <el-table-column label="角色"><template #default="{row}">{{ roleText[row.role] || row.role }}</template></el-table-column>
+            <el-table-column label="状态"><template #default="{row}"><span :style="{ color: row.status ? '#0f766e' : '#ef4444' }">{{ row.status ? '启用' : '停用' }}</span></template></el-table-column>
+            <el-table-column prop="createdAt" label="创建时间" width="180" />
+            <el-table-column label="操作" width="240">
+              <template #default="{row}">
+                <el-button size="small" @click="editPerson(row)">编辑</el-button>
+                <el-button size="small" @click="togglePersonStatus(row)">{{ row.status ? '停用' : '启用' }}</el-button>
+                <el-button size="small" type="warning" @click="resetPersonPassword(row)">重置密码</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </el-card>
 
         <el-card v-else-if="menu === 'invitations'">
           <template #header>邀约与自助登记</template>
