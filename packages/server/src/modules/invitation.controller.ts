@@ -46,7 +46,7 @@ export class InvitationController {
     if (needApproval) {
       await db.execute(
         'INSERT INTO approval (tenant_id, invitation_id, level, approver_id, result) VALUES (:tenantId, :invId, 1, :approver, 0)',
-        { invId: inv.id, approver: req.user.userId }
+        { invId: inv.id, approver: req.user.role === 3 ? 0 : req.user.userId }
       );
       // 特殊申请追加园区/管理员级审批
       if (ruleResult.isSpecial) {

@@ -70,6 +70,22 @@ export class AuthController {
     return this.sign(tenants[0].id, rows[0]);
   }
 
+  /** 员工轻量网页端登录：租户编码 + 手机号 + 密码（仅 role=1） */
+  @Post('employee-login')
+  async employeeLogin(@Body() body: any) {
+    const tenants: any[] = await db.platformQuery('SELECT * FROM tenant WHERE code = ? AND status = 1', [body.tenantCode || 'shiyan']);
+    if (!tenants.length) bizError('租户不存在或已停用');
+    const rows: any[] = await db.platformQuery(
+      'SELECT * FROM person WHERE tenant_id = ? AND phone = ? AND role = 1 AND status = 1',
+      [tenants[0].id, body.phone]
+    );
+    if (!rows.length) bizError('员工账号不存在或已停用');
+    if (!rows[0].password_hash) bizError('该账号未设置密码，请联系管理员', 40300);
+    const ok = await bcrypt.compare(body.password || '', rows[0].password_hash);
+    if (!ok) bizError('密码错误', 40100);
+    return this.sign(tenants[0].id, rows[0]);
+  }
+
   private sign(tenantId: number, person: any) {
     const token = jwt.sign(
       { tenantId, userId: person.id, role: person.role, channel: 'wxmini' },

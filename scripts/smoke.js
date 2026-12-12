@@ -24,7 +24,15 @@ function assert(cond, msg) {
   assert(t2.code === 0 && t2.data.token, '租户2管理员登录');
   const b = t2.data.token;
 
-  const inv = await api('/api/v1/invitations', { method: 'POST', token: a, body: {
+  const emp = await api('/api/v1/auth/employee-login', { method: 'POST', body: { tenantCode: 'shiyan', phone: '13800000002', password: 'Teacher@123456' } });
+  assert(emp.code === 0 && emp.data.token && emp.data.user.role === 1, '员工登录');
+  const e = emp.data.token;
+
+  const gate = await api('/api/v1/auth/admin-login', { method: 'POST', body: { tenantCode: 'shiyan', phone: '13800000003', password: 'Admin@123456' } });
+  assert(gate.code === 0 && gate.data.token, '门岗账号登录');
+  const g = gate.data.token;
+
+  const inv = await api('/api/v1/invitations', { method: 'POST', token: e, body: {
     visitorName: 'TestVisitor', visitorPhone: '13700001111', areaId: 1, reason: 'smoke',
     startTime: new Date(Date.now() - 60000).toISOString(), endTime: new Date(Date.now() + 3600000).toISOString()
   } });
@@ -73,6 +81,19 @@ function assert(cond, msg) {
   const codes = await api('/api/v1/admin/entry-codes', { token: a });
   assert(codes.code === 0 && codes.data.some((c) => c.scene_id === 'gate') && codes.data.some((c) => c.code_type === 1), '固定邀约码与多个访客码');
   assert(codes.data.every((c) => c.scene_id === c.sceneId && c.code_type === c.codeType), '列表字段兼容 camelCase 别名');
+
+  const selfInv = await api('/api/v1/invitations', { method: 'POST', token: a, body: {
+    visitorName: 'SelfApprovalVisitor', visitorPhone: '13700008888', areaId: 1, reason: 'self-approval-guard',
+    startTime: new Date(Date.now() - 60000).toISOString(), endTime: new Date(Date.now() + 3600000).toISOString()
+  } });
+  assert(selfInv.code === 0 && selfInv.data.id, '管理员代发邀约成功');
+  const adminPending = await api('/api/v1/approvals/pending', { token: a });
+  assert(!adminPending.data.some((x) => x.invitation_id === selfInv.data.id), '发起人待办不对本人展示');
+  const gatePending = await api('/api/v1/approvals/pending', { token: g });
+  const selfTodo = gatePending.data.find((x) => x.invitation_id === selfInv.data.id);
+  assert(!!selfTodo, '门岗可见该待办');
+  const selfApprove = await api(`/api/v1/approvals/${selfTodo.id}/approve`, { method: 'POST', token: a, body: {} });
+  assert(selfApprove.code !== 0, '不可审批自己发起的邀约');
 
   const earlyFeedback = await api('/api/v1/feedback', { method: 'POST', token: a, body: { invitationId: invId, score: 5 } });
   assert(earlyFeedback.code !== 0, '签离前提交评价被拒');

@@ -19,6 +19,7 @@ npm run db:migrate   # 再次执行会跳过已存在表
 mysql -u root -proot < database/migrations/002_security.sql   # 安全加固迁移
 mysql -u root -proot < database/migrations/003_closure.sql    # 监护人确认/评价迁移
 mysql -u root -proot < database/migrations/004_operations.sql  # 通知模板/黑名单/开放接口迁移
+mysql -u root -proot < database/migrations/005_employee.sql    # 员工网页登录密码迁移
 npm run db:seed      # 种子数据（两所学校、人员、区域、码物料）
 npm run dev:server   # API http://localhost:3000
 npm run dev:admin    # 管理后台 http://localhost:5173
@@ -42,13 +43,14 @@ REDIS_ENABLED=true REDIS_URL=redis://127.0.0.1:6379 npm run dev:server
 | 实验小学 | `shiyan` | 13800000001 | `Admin@123456` |
 | 第三初级中学 | `sanzHong` | 13900000001 | `Admin@123456` |
 
-平台管理员：`admin` / `VisitorLink@2026!`（管理后台登录页切换「平台管理员登录」）
+员工：`shiyan` / `13800000002` / `Teacher@123456`（登录页切换「员工登录」）；平台管理员：`admin` / `VisitorLink@2026!`（登录页切换「平台管理员」）
 
 ### 管理台身份与范围
 
-管理后台登录页提供两个独立入口，会话与菜单完全隔离：
+管理后台登录页提供三个独立入口，会话与菜单完全隔离：
 
-- **租户管理员**：本校范围内管理邀约与自助登记、审批、通行台账、码物料、渠道对接、规则配置、黑名单、通知模板、开放接口密钥与本校操作审计。
+- **员工**：轻量工作台，仅发起、查看、撤销本人邀约，查看专属码与审批状态；不提供审批及全校数据菜单。
+- **租户管理员**：本校范围内管理邀约与自助登记（含代发邀约）、审批、通行台账、码物料、渠道对接、规则配置、黑名单、通知模板、开放接口密钥与本校操作审计；不可审批自己发起的邀约。
 - **平台管理员**：全局范围内仅管理租户（学校）的创建与启停，以及跨租户审计；不进入任何学校的访客业务数据界面。
 
 > 生产环境必须设置 `JWT_SECRET` 与 `PLATFORM_ADMIN_PASSWORD`，否则服务拒绝启动。渠道凭据在管理后台「渠道对接」按租户配置，未配置时自动使用桩模式；配置钉钉需 `appKey/appSecret`，配置企微需 `corpId/appSecret`，审批待办另需流程编码/模板 ID。开放接口密钥在「开放接口」创建，明文仅创建或重置时显示一次。
@@ -65,12 +67,12 @@ REDIS_ENABLED=true REDIS_URL=redis://127.0.0.1:6379 npm run dev:server
 ## 冒烟测试
 
 ```bash
-node scripts/smoke.js             # 功能冒烟（21 项）
+node scripts/smoke.js             # 功能冒烟（27 项）
 node scripts/security-test.js     # 安全回归（22 项，覆盖匿名建租户/伪造JWT/无密码登录/伪造回调/越权等）
 node scripts/operations-test.js   # 第三阶段运营/开放接口回归
 ```
 
-覆盖：登录、租户隔离、专属码生成与解析、审批、双通道核验、未成年人监护人协助与确认、特殊申请升级、扫码计数、签离评价、码物料、看板、黑名单、通知模板、渠道连通性、开放接口签名与防重放、操作审计。
+覆盖：三类登录、租户隔离、员工发起邀约、管理员代发邀约与自审回避、专属码生成与解析、审批、双通道核验、未成年人监护人协助与确认、特殊申请升级、扫码计数、签离评价、码物料、看板、黑名单、通知模板、渠道连通性、开放接口签名与防重放、操作审计。
 
 ## 目录
 
@@ -79,6 +81,7 @@ database/migrations/001_init.sql   MySQL 8.4 建表
 database/migrations/002_security.sql 安全加固迁移
 database/migrations/003_closure.sql  监护人确认/评价迁移
 database/migrations/004_operations.sql 第三阶段运营迁移
+database/migrations/005_employee.sql   员工网页登录密码迁移
 database/seed.sql                  种子数据
 packages/server                    NestJS 后端
 packages/admin                     Vue3 + Element Plus 管理平台

@@ -3,13 +3,16 @@ import { ref, onMounted, computed } from 'vue';
 import { ElMessage } from 'element-plus';
 import api from './api';
 
-type LoginMode = 'tenant' | 'platform';
+type LoginMode = 'employee' | 'tenant' | 'platform';
 const token = ref(localStorage.getItem('vl_token') || '');
+const employeeToken = ref(localStorage.getItem('vl_employee_token') || '');
 const platformToken = ref(localStorage.getItem('vl_platform_token') || '');
-const loginMode = ref<LoginMode>(localStorage.getItem('vl_login_mode') === 'platform' ? 'platform' : 'tenant');
+const savedMode = localStorage.getItem('vl_login_mode');
+const loginMode = ref<LoginMode>(savedMode === 'platform' || savedMode === 'employee' ? savedMode : 'tenant');
 const login = ref({ tenantCode: 'shiyan', phone: '13800000001', password: 'Admin@123456' });
+const employeeLogin = ref({ tenantCode: 'shiyan', phone: '13800000002', password: 'Teacher@123456' });
 const platformLogin = ref({ username: 'admin', password: 'VisitorLink@2026!' });
-const menu = ref(loginMode.value === 'platform' ? 'tenants' : 'dashboard');
+const menu = ref(loginMode.value === 'platform' ? 'tenants' : (loginMode.value === 'employee' ? 'employee-invitations' : 'dashboard'));
 const dashboard = ref<any>({});
 const invitations = ref<any[]>([]);
 const approvals = ref<any[]>([]);
@@ -23,6 +26,12 @@ const templates = ref<any[]>([]);
 const openCredentials = ref<any[]>([]);
 const operationLogs = ref<any[]>([]);
 const platformAudit = ref<any[]>([]);
+const myInvitations = ref<any[]>([]);
+const employeeScene = ref('');
+const employeeMsg = ref('');
+const adminCreateMsg = ref('');
+const employeeForm = ref<any>({ visitorName: '', visitorPhone: '', reason: '', areaId: 1, needApproval: true });
+const adminInviteForm = ref<any>({ visitorName: '', visitorPhone: '', reason: '', areaId: 1, needApproval: true });
 const channelForm = ref({
   channelType: 'dingtalk', corpId: '', appKey: '', appSecret: '', agentId: '',
   approvalProcessCode: '', approvalTemplateId: '', callbackSecret: '',
@@ -45,17 +54,29 @@ const tenantMenus = [
   { key: 'openapi', label: '开放接口', icon: '🔑' },
   { key: 'audit', label: '操作审计', icon: '🧾' },
 ];
+const employeeMenus = [
+  { key: 'employee-invitations', label: '我的邀约', icon: '📋' },
+  { key: 'employee-new', label: '发起邀约', icon: '➕' },
+];
 const platformMenus = [
   { key: 'tenants', label: '租户管理', icon: '🏫' },
   { key: 'platform-audit', label: '跨租户审计', icon: '🧾' },
 ];
-const activeMenus = computed(() => loginMode.value === 'platform' ? platformMenus : tenantMenus);
+const activeMenus = computed(() => loginMode.value === 'platform'
+  ? platformMenus
+  : (loginMode.value === 'employee' ? employeeMenus : tenantMenus));
 const title = computed(() => activeMenus.value.find((m) => m.key === menu.value)?.label || '');
-const loggedIn = computed(() => loginMode.value === 'platform' ? !!platformToken.value : !!token.value);
-const identityLabel = computed(() => loginMode.value === 'platform' ? '平台管理员' : '租户管理员');
+const loggedIn = computed(() => loginMode.value === 'platform'
+  ? !!platformToken.value
+  : (loginMode.value === 'employee' ? !!employeeToken.value : !!token.value));
+const identityLabel = computed(() => loginMode.value === 'platform'
+  ? '平台管理员'
+  : (loginMode.value === 'employee' ? '教职工' : '租户管理员'));
 const scopeText = computed(() => loginMode.value === 'platform'
   ? '全局范围：仅管理租户开通、停用与跨租户审计，不查看校内业务数据'
-  : '本校范围：管理邀约、审批、核验、码物料、渠道、规则与运营配置');
+  : (loginMode.value === 'employee'
+    ? '个人范围：仅发起、查看、撤销本人邀约；不可审批或查看全校数据'
+    : '本校范围：管理邀约、审批、核验、码物料、渠道、规则与运营配置'));
 
 async function load() {
   try {
@@ -79,15 +100,21 @@ async function loadPlatform() {
   tenants.value = t; platformAudit.value = auditRows;
 }
 async function loadTenants() { await loadPlatform(); }
+async function loadEmployee() {
+  if (!employeeToken.value) { myInvitations.value = []; return; }
+  try { myInvitations.value = await api.get('/invitations/mine'); }
+  catch (e: any) { ElMessage.error(e.message); }
+}
 
 function switchLoginMode(mode: LoginMode) {
   loginMode.value = mode;
   localStorage.setItem('vl_login_mode', mode);
-  menu.value = mode === 'platform' ? 'tenants' : 'dashboard';
+  menu.value = mode === 'platform' ? 'tenants' : (mode === 'employee' ? 'employee-invitations' : 'dashboard');
 }
 
 onMounted(async () => {
   if (loginMode.value === 'platform') { if (platformToken.value) await loadPlatform(); }
+  else if (loginMode.value === 'employee') { if (employeeToken.value) await loadEmployee(); }
   else if (token.value) await load();
 });
 
@@ -96,12 +123,22 @@ async function doLogin() {
     const r = await api.post('/auth/admin-login', login.value);
     token.value = r.token; localStorage.setItem('vl_token', r.token);
     switchLoginMode('tenant');
-    ElMessage.success('租户管理员登录成功'); menu.value = 'dashboard'; await load();
+    ElMessage.success('租户管理员登录成功'); await load();
+  } catch (e: any) { ElMessage.error(e.message); }
+}
+async function doEmployeeLogin() {
+  try {
+    const r = await api.post('/auth/employee-login', employeeLogin.value);
+    employeeToken.value = r.token; localStorage.setItem('vl_employee_token', r.token);
+    switchLoginMode('employee');
+    ElMessage.success(`欢迎，${r.user.name}`); await loadEmployee();
   } catch (e: any) { ElMessage.error(e.message); }
 }
 function logout() {
   if (loginMode.value === 'platform') {
     platformToken.value = ''; localStorage.removeItem('vl_platform_token'); menu.value = 'tenants';
+  } else if (loginMode.value === 'employee') {
+    employeeToken.value = ''; localStorage.removeItem('vl_employee_token'); menu.value = 'employee-invitations';
   } else {
     token.value = ''; localStorage.removeItem('vl_token'); menu.value = 'dashboard';
   }
@@ -144,7 +181,49 @@ async function toggleOpenCredential(row: any) {
 }
 async function toggleTenant(t: any) { await api.put(`/platform/tenants/${t.id}/status`, { status: t.status ? 0 : 1 }); await loadTenants(); }
 
-const statusText: any = { 0: '草稿', 1: '待审批', 2: '待生效', 3: '生效中', 4: '已完成', 5: '已取消', 6: '已驳回' };
+async function createInvitation(form: any) {
+  const r = await api.post('/invitations', {
+    ...form,
+    startTime: new Date().toISOString(),
+    endTime: new Date(Date.now() + 2 * 3600e3).toISOString(),
+  });
+  const dc = await api.get(`/invitations/${r.id}/dedicated-code`);
+  return { invitation: r, scene: dc.scene };
+}
+async function submitEmployeeInvite() {
+  employeeMsg.value = '';
+  try {
+    const r = await createInvitation(employeeForm.value);
+    employeeScene.value = r.scene;
+    employeeMsg.value = '邀约已创建，专属码已生成';
+    employeeForm.value = { visitorName: '', visitorPhone: '', reason: '', areaId: 1, needApproval: true };
+    await loadEmployee();
+  } catch (e: any) { employeeMsg.value = e.message; }
+}
+async function submitAdminInvite() {
+  adminCreateMsg.value = '';
+  try {
+    const r = await createInvitation(adminInviteForm.value);
+    adminCreateMsg.value = `邀约 ${r.invitation.code} 已创建，专属码已生成`;
+    employeeScene.value = r.scene;
+    adminInviteForm.value = { visitorName: '', visitorPhone: '', reason: '', areaId: 1, needApproval: true };
+    await load();
+  } catch (e: any) { adminCreateMsg.value = e.message; }
+}
+async function showDedicatedCode(id: number) {
+  const dc = await api.get(`/invitations/${id}/dedicated-code`);
+  employeeScene.value = dc.scene;
+}
+async function cancelInvite(id: number) {
+  await api.post(`/invitations/${id}/cancel`, {});
+  ElMessage.success('邀约已撤销'); await loadEmployee();
+}
+async function copyScene() {
+  try { await navigator.clipboard.writeText(employeeScene.value); ElMessage.success('专属码已复制'); }
+  catch { ElMessage.warning('复制失败，请手动选择文本'); }
+}
+
+const statusText: any = { 0: '草稿', 1: '待审批', 2: '待生效', 3: '生效中', 4: '已完成', 5: '已取消', 6: '已驳回', 7: '待监护人确认' };
 </script>
 
 <template>
@@ -152,13 +231,22 @@ const statusText: any = { 0: '草稿', 1: '待审批', 2: '待生效', 3: '生�
     <div class="login-card">
       <img class="logo" src="./assets/visitorlink-icon.svg" alt="访客通" />
       <h1>访客通 · 管理平台</h1>
-      <p>请选择登录身份，租户与平台界面相互隔离</p>
-      <div class="login-tabs">
-        <button :class="{ active: loginMode === 'tenant' }" @click="switchLoginMode('tenant')">租户管理员登录</button>
-        <button :class="{ active: loginMode === 'platform' }" @click="switchLoginMode('platform')">平台管理员登录</button>
+      <p>三种身份独立入口，界面与数据范围相互隔离</p>
+      <div class="login-modes">
+        <button :class="{ active: loginMode === 'employee' }" @click="switchLoginMode('employee')">员工登录</button>
+        <span>·</span>
+        <button :class="{ active: loginMode === 'tenant' }" @click="switchLoginMode('tenant')">租户管理员</button>
+        <span>·</span>
+        <button :class="{ active: loginMode === 'platform' }" @click="switchLoginMode('platform')">平台管理员</button>
       </div>
       <div class="scope-note">{{ scopeText }}</div>
-      <el-form v-if="loginMode === 'tenant'" label-width="80px" style="margin-top:18px">
+      <el-form v-if="loginMode === 'employee'" label-width="80px" style="margin-top:18px">
+        <el-form-item label="学校编码"><el-input v-model="employeeLogin.tenantCode" placeholder="shiyan" /></el-form-item>
+        <el-form-item label="手机号"><el-input v-model="employeeLogin.phone" placeholder="13800000002" /></el-form-item>
+        <el-form-item label="密码"><el-input v-model="employeeLogin.password" type="password" show-password placeholder="Teacher@123456" /></el-form-item>
+        <el-button type="primary" style="width:100%" @click="doEmployeeLogin">进入员工工作台</el-button>
+      </el-form>
+      <el-form v-else-if="loginMode === 'tenant'" label-width="80px" style="margin-top:18px">
         <el-form-item label="学校编码"><el-input v-model="login.tenantCode" placeholder="shiyan" /></el-form-item>
         <el-form-item label="手机号"><el-input v-model="login.phone" placeholder="13800000001" /></el-form-item>
         <el-form-item label="密码"><el-input v-model="login.password" type="password" show-password placeholder="Admin@123456" /></el-form-item>
@@ -169,7 +257,8 @@ const statusText: any = { 0: '草稿', 1: '待审批', 2: '待生效', 3: '生�
         <el-form-item label="密码"><el-input v-model="platformLogin.password" type="password" show-password placeholder="VisitorLink@2026!" /></el-form-item>
         <el-button type="primary" style="width:100%" @click="doPlatformLogin">进入平台管理台</el-button>
       </el-form>
-      <div class="hint" v-if="loginMode === 'tenant'">租户演示：shiyan / 13800000001 / Admin@123456</div>
+      <div class="hint" v-if="loginMode === 'employee'">员工演示：shiyan / 13800000002 / Teacher@123456</div>
+      <div class="hint" v-else-if="loginMode === 'tenant'">租户演示：shiyan / 13800000001 / Admin@123456</div>
       <div class="hint" v-else>平台演示：admin / VisitorLink@2026!</div>
     </div>
   </div>
@@ -194,7 +283,49 @@ const statusText: any = { 0: '草稿', 1: '待审批', 2: '待生效', 3: '生�
         <el-button size="small" @click="logout">退出登录</el-button>
       </el-header>
       <el-main>
-        <div v-if="menu === 'dashboard'">
+        <el-card v-if="menu === 'employee-invitations'">
+          <template #header>我的邀约（仅本人）</template>
+          <div class="msg">仅可查看和撤销本人发起的邀约；审批由租户管理员或门岗处理。</div>
+          <el-table :data="myInvitations" border size="small" style="margin-top:12px">
+            <el-table-column prop="code" label="编号" width="160" />
+            <el-table-column prop="visitor_name" label="访客" />
+            <el-table-column prop="visitor_phone" label="手机号" />
+            <el-table-column prop="reason" label="事由" />
+            <el-table-column label="状态"><template #default="{row}">{{ statusText[row.status] }}</template></el-table-column>
+            <el-table-column prop="start_time" label="开始" width="180" />
+            <el-table-column label="操作" width="180">
+              <template #default="{row}">
+                <el-button size="small" @click="showDedicatedCode(row.id)">专属码</el-button>
+                <el-button v-if="row.status === 1 || row.status === 2" size="small" type="danger" @click="cancelInvite(row.id)">撤销</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+          <div v-if="employeeScene" class="scene-box">
+            <div>专属码 scene（复制到小程序/H5 访客页使用）：</div>
+            <code class="scene">{{ employeeScene }}</code>
+            <el-button size="small" style="margin-top:8px" @click="copyScene">复制</el-button>
+          </div>
+        </el-card>
+
+        <el-card v-else-if="menu === 'employee-new'">
+          <template #header>发起邀约</template>
+          <div class="msg">提交后自动生成专属码；需要审批时由管理员/门岗处理，您不能审批自己发起的邀约。</div>
+          <el-form :model="employeeForm" label-width="100px" style="max-width:560px;margin-top:12px">
+            <el-form-item label="访客姓名"><el-input v-model="employeeForm.visitorName" /></el-form-item>
+            <el-form-item label="访客手机号"><el-input v-model="employeeForm.visitorPhone" /></el-form-item>
+            <el-form-item label="来访事由"><el-input v-model="employeeForm.reason" /></el-form-item>
+            <el-form-item label="区域 ID"><el-input-number v-model="employeeForm.areaId" :min="1" /></el-form-item>
+            <el-form-item label="需要审批"><el-switch v-model="employeeForm.needApproval" /></el-form-item>
+            <el-form-item><el-button type="primary" @click="submitEmployeeInvite">创建邀约并生成专属码</el-button></el-form-item>
+          </el-form>
+          <div v-if="employeeMsg" class="msg">{{ employeeMsg }}</div>
+          <div v-if="employeeScene" class="scene-box">
+            <code class="scene">{{ employeeScene }}</code>
+            <el-button size="small" style="margin-top:8px" @click="copyScene">复制专属码</el-button>
+          </div>
+        </el-card>
+
+        <div v-else-if="menu === 'dashboard'">
           <el-row :gutter="16">
             <el-col :span="6"><el-card><div class="stat"><div class="num">{{ dashboard.total || 0 }}</div><div class="lbl">累计来访</div></div></el-card></el-col>
             <el-col :span="6"><el-card><div class="stat"><div class="num">{{ dashboard.today || 0 }}</div><div class="lbl">今日登记</div></div></el-card></el-col>
@@ -231,10 +362,24 @@ const statusText: any = { 0: '草稿', 1: '待审批', 2: '待生效', 3: '生�
             <el-table-column prop="reason" label="事由" />
             <el-table-column prop="created_at" label="创建时间" width="180" />
           </el-table>
+          <div class="form-row">
+            <el-input v-model="adminInviteForm.visitorName" placeholder="访客姓名" style="width:140px" />
+            <el-input v-model="adminInviteForm.visitorPhone" placeholder="访客手机号" style="width:160px" />
+            <el-input v-model="adminInviteForm.reason" placeholder="事由" style="width:180px" />
+            <el-input-number v-model="adminInviteForm.areaId" :min="1" style="width:120px" />
+            <el-switch v-model="adminInviteForm.needApproval" active-text="需审批" inactive-text="免审批" />
+            <el-button type="primary" @click="submitAdminInvite">代发邀约</el-button>
+          </div>
+          <div v-if="adminCreateMsg" class="msg">{{ adminCreateMsg }}</div>
+          <div v-if="employeeScene && adminCreateMsg" class="scene-box">
+            <code class="scene">{{ employeeScene }}</code>
+            <el-button size="small" style="margin-top:8px" @click="copyScene">复制专属码</el-button>
+          </div>
         </el-card>
 
         <el-card v-else-if="menu === 'approvals'">
           <template #header>审批待办</template>
+          <div class="msg">内控规则：不可审批本人发起的邀约；本人发起的邀约不会出现在待办中。</div>
           <el-table :data="approvals" border size="small">
             <el-table-column prop="visitor_name" label="访客" />
             <el-table-column prop="visitor_phone" label="手机号" />
@@ -414,9 +559,10 @@ const statusText: any = { 0: '草稿', 1: '待审批', 2: '待生效', 3: '生�
 body { margin: 0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: #1f2937; }
 .login-page { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: linear-gradient(120deg,#16324f,#0f5f5c); }
 .login-card { width: 420px; background: #fff; border-radius: 16px; padding: 32px; text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,.25); }
-.login-tabs { display: flex; gap: 8px; margin-bottom: 12px; }
-.login-tabs button { flex: 1; padding: 9px 6px; border: 1px solid #d1d5db; background: #f9fafb; border-radius: 8px; cursor: pointer; font-size: 13px; color: #4b5563; }
-.login-tabs button.active { border-color: #0f5f5c; background: #0f5f5c; color: #fff; font-weight: 600; }
+.login-modes { display: flex; align-items: center; justify-content: center; gap: 6px; margin-bottom: 12px; }
+.login-modes button { padding: 0; border: none; background: none; cursor: pointer; font-size: 12px; color: #6b7280; }
+.login-modes button.active { color: #0f766e; font-weight: 700; text-decoration: underline; }
+.login-modes span { color: #d1d5db; font-size: 12px; }
 .scope-note { font-size: 12px; line-height: 1.6; color: #0f766e; background: #f0fdfa; border: 1px solid #ccfbf1; border-radius: 8px; padding: 8px 10px; }
 .login-card h1 { font-size: 20px; margin: 16px 0 4px; }
 .login-card p { color: #6b7280; font-size: 13px; margin-bottom: 24px; }
@@ -440,4 +586,5 @@ body { margin: 0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", 
 .scene { font-size: 11px; word-break: break-all; }
 .form-row { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
 .trend-item { display: inline-block; margin: 4px 16px 4px 0; font-size: 13px; color: #0f5f5c; }
+.scene-box { margin-top: 12px; padding: 12px; background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 8px; }
 </style>

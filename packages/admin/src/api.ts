@@ -3,8 +3,10 @@ import axios, { AxiosRequestConfig } from 'axios';
 const http = axios.create({ baseURL: '/api/v1', timeout: 10000 });
 http.interceptors.request.use((cfg) => {
   // 平台接口使用平台 token，其余使用租户 token，避免相互污染
-  const isPlatform = (cfg.url || '').startsWith('/platform/') && !(cfg.url || '').startsWith('/platform/auth/');
-  const key = isPlatform ? 'vl_platform_token' : 'vl_token';
+  const url = cfg.url || '';
+  const isPlatform = url.startsWith('/platform/') && !url.startsWith('/platform/auth/');
+  const mode = localStorage.getItem('vl_login_mode') || 'tenant';
+  const key = isPlatform ? 'vl_platform_token' : (mode === 'employee' ? 'vl_employee_token' : 'vl_token');
   const token = localStorage.getItem(key);
   if (token) cfg.headers.Authorization = `Bearer ${token}`;
   return cfg;
