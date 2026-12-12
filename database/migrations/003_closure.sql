@@ -1,4 +1,5 @@
 -- 访客通 v3.0 核心闭环迁移（幂等）
+SET NAMES utf8mb4;
 USE visitorlink;
 
 -- 监护人确认状态：0无需 1待确认 2已确认

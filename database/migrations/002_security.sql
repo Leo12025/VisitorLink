@@ -1,4 +1,5 @@
 -- 访客通 v3.0 安全加固迁移（幂等，可重复执行）
+SET NAMES utf8mb4;
 USE visitorlink;
 
 -- 1. 平台管理员表（与租户账号彻底分离）

@@ -1,5 +1,6 @@
 -- 访客通 v3.0 初始建表脚本（MySQL 8.4）
 -- 共享库 + tenant_id 行级隔离；字符集 utf8mb4
+SET NAMES utf8mb4;
 
 CREATE DATABASE IF NOT EXISTS visitorlink DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE visitorlink;

@@ -1,4 +1,5 @@
 -- 访客通 v3.0 种子数据（本地开发）
+SET NAMES utf8mb4;
 USE visitorlink;
 
 INSERT INTO tenant (id, name, short_name, code, logo_url, brand_color, welcome_text, status)

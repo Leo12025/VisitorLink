@@ -1,5 +1,6 @@
 /** 访客通 v3.0 第三阶段运营与开放接口回归：node scripts/operations-test.js */
 const crypto = require('crypto');
+const mysql = require('mysql2/promise');
 const BASE = process.env.BASE || 'http://localhost:3000/api/v1';
 
 async function raw(path, { method = 'GET', token, body, headers = {} } = {}) {
@@ -58,6 +59,7 @@ function sign(appSecret, method, path, timestamp, nonce, body) {
   const tpls = await api('/admin/notification-templates', { token });
   assert(tpls.some((t) => t.content === '你好 {{name}}'), '通知模板可查询');
   assert(tpls.some((t) => t.code === 'invitation_created'), '默认模板已种子化');
+  assert(tpls.some((t) => t.code === 'invitation_created' && t.content === '您有一条新的访客邀约：{{visitorName}}，事由 {{reason}}，时间 {{startTime}} ~ {{endTime}}。'), '默认通知模板中文编码正确');
 
   const channelTest = await api('/admin/channels/test', {
     method: 'POST', token, body: { channelType: 'dingtalk' },
@@ -110,6 +112,24 @@ function sign(appSecret, method, path, timestamp, nonce, body) {
   assert(actions.includes('notification_template.save'), '模板操作有审计日志');
   assert(actions.includes('open_api.call'), '开放接口调用有审计日志');
   assert(actions.includes('open_api.invitation.create'), '开放接口创建邀约有审计日志');
+
+  const conn = await mysql.createConnection({
+    host: process.env.DB_HOST || '127.0.0.1',
+    port: Number(process.env.DB_PORT || 3306),
+    user: process.env.DB_USER || 'root',
+    password: process.env.DB_PASSWORD || 'root',
+    database: process.env.DB_NAME || 'visitorlink',
+    charset: 'utf8mb4',
+  });
+  try {
+    const [devices] = await conn.execute(
+      'SELECT id, name FROM device WHERE id IN (?, ?, ?, ?)',
+      ['MINI-GATE-01', 'MINI-GATE-02', 'WEB-VERIFY-01', 'WEB-VERIFY-02'],
+    );
+    assert(devices.length === 4 && devices.every((d) => ['小程序核验端', '网页核验终端'].includes(d.name)), '种子设备名称编码正确');
+  } finally {
+    await conn.end();
+  }
 
   console.log('\n第三阶段运营回归全部通过');
 })().catch((e) => { console.error(e.message); process.exit(1); });

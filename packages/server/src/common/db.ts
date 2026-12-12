@@ -17,7 +17,7 @@ export class Db {
       host: config.db.host, port: config.db.port, user: config.db.user,
       password: config.db.password, database: config.db.database,
       waitForConnections: true, connectionLimit: 10, namedPlaceholders: true,
-      timezone: '+08:00',
+      charset: 'utf8mb4', timezone: '+08:00',
     });
   }
 

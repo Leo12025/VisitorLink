@@ -9,8 +9,9 @@
     "packages/h5"
   ],
   "scripts": {
-    "db:migrate": "mysql -u root -proot < database/migrations/001_init.sql",
-    "db:seed": "mysql -u root -proot < database/seed.sql",
+    "db:migrate": "mysql --default-character-set=utf8mb4 -u root -proot < database/migrations/001_init.sql",
+    "db:seed": "mysql --default-character-set=utf8mb4 -u root -proot < database/seed.sql",
+    "db:encoding-fix": "mysql --default-character-set=utf8mb4 -u root -proot < database/migrations/006_encoding_fix.sql",
     "dev:server": "npm run dev -w @visitorlink/server",
     "dev:admin": "npm run dev -w @visitorlink/admin",
     "dev:h5": "npm run dev -w @visitorlink/h5",

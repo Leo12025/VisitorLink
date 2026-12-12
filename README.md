@@ -14,17 +14,20 @@
 
 ```bash
 npm install
-npm run db:migrate   # 建库建表
+npm run db:migrate   # 建库建表（固定 utf8mb4 客户端字符集）
 npm run db:migrate   # 再次执行会跳过已存在表
-mysql -u root -proot < database/migrations/002_security.sql   # 安全加固迁移
-mysql -u root -proot < database/migrations/003_closure.sql    # 监护人确认/评价迁移
-mysql -u root -proot < database/migrations/004_operations.sql  # 通知模板/黑名单/开放接口迁移
-mysql -u root -proot < database/migrations/005_employee.sql    # 员工网页登录密码迁移
+mysql --default-character-set=utf8mb4 -u root -proot < database/migrations/002_security.sql   # 安全加固迁移
+mysql --default-character-set=utf8mb4 -u root -proot < database/migrations/003_closure.sql    # 监护人确认/评价迁移
+mysql --default-character-set=utf8mb4 -u root -proot < database/migrations/004_operations.sql  # 通知模板/黑名单/开放接口迁移
+mysql --default-character-set=utf8mb4 -u root -proot < database/migrations/005_employee.sql    # 员工网页登录密码迁移
+npm run db:encoding-fix # 修复历史以 GBK 客户端导入造成的中文乱码（幂等）
 npm run db:seed      # 种子数据（两所学校、人员、区域、码物料）
 npm run dev:server   # API http://localhost:3000
 npm run dev:admin    # 管理后台 http://localhost:5173
 npm run dev:h5       # H5 快速验证版 http://localhost:5174
 ```
+
+所有 SQL 脚本均声明 `SET NAMES utf8mb4`，应用连接池也固定使用 `utf8mb4`；历史以 GBK 客户端导入的中文数据可执行 `npm run db:encoding-fix` 幂等修复。
 
 H5 版与小程序共用全部 API，浏览器直接打开即可验证功能（含独立的核验终端页 `#/verify`），无需微信开发者工具。
 
@@ -69,12 +72,12 @@ REDIS_ENABLED=true REDIS_URL=redis://127.0.0.1:6379 npm run dev:server
 ## 冒烟测试
 
 ```bash
-node scripts/smoke.js             # 功能冒烟（46 项）
+node scripts/smoke.js             # 功能冒烟（49 项）
 node scripts/security-test.js     # 安全回归（22 项，覆盖匿名建租户/伪造JWT/无密码登录/伪造回调/越权等）
 node scripts/operations-test.js   # 第三阶段运营/开放接口回归
 ```
 
-覆盖：三类登录、租户选项列表与搜索、租户品牌配置读取/更新/公开同步、租户隔离、人员新增/改角色/启停/重置密码、员工发起邀约、管理员代发邀约与自审回避、专属码生成与解析、审批、双通道核验、未成年人监护人协助与确认、特殊申请升级、扫码计数、签离评价、码物料、看板、黑名单、通知模板、渠道连通性、开放接口签名与防重放、操作审计。
+覆盖：三类登录、租户选项列表与搜索、租户品牌配置读取/更新/公开同步、种子中文编码、租户隔离、人员新增/改角色/启停/重置密码、员工发起邀约、管理员代发邀约与自审回避、专属码生成与解析、审批、双通道核验、未成年人监护人协助与确认、特殊申请升级、扫码计数、签离评价、码物料、看板、黑名单、通知模板、渠道连通性、开放接口签名与防重放、操作审计。
 
 ## 目录
 

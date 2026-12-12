@@ -34,6 +34,13 @@ function assert(cond, msg) {
   const tenantSearch = await api(`/api/v1/public/tenants?keyword=${encodeURIComponent('实验')}`);
   assert(tenantSearch.code === 0 && tenantSearch.data.some((t) => t.code === 'shiyan'), '租户选项搜索');
 
+  const seededPersons = await api('/api/v1/admin/persons', { token: a });
+  assert(seededPersons.data.some((p) => p.id === 1 && p.name === '李明') && seededPersons.data.some((p) => p.id === 2 && p.name === '王老师'), '种子人员姓名编码正确');
+  const seededAreas = await api('/api/v1/admin/areas', { token: a });
+  assert(seededAreas.data.some((x) => x.name === '教学楼A') && seededAreas.data.some((x) => x.name === '行政楼'), '种子区域名称编码正确');
+  const seededCodes = await api('/api/v1/admin/entry-codes', { token: a });
+  assert(seededCodes.data.some((x) => x.scene_name === '教职工邀约入口') && seededCodes.data.some((x) => x.scene_name === '校门登记'), '种子码物料名称编码正确');
+
   const brandingBefore = await api('/api/v1/admin/branding', { token: a });
   assert(brandingBefore.code === 0 && !!brandingBefore.data.code, '租户品牌配置可读取');
   const badLogo = await api('/api/v1/admin/branding', { method: 'PUT', token: a, body: { logoUrl: 'ftp://invalid' } });

@@ -1,4 +1,5 @@
 -- 访客通 v3.0 第三阶段运营迁移（幂等，可重复执行）
+SET NAMES utf8mb4;
 USE visitorlink;
 
 DROP PROCEDURE IF EXISTS vl_add_col;
