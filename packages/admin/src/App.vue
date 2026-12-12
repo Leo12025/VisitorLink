@@ -3,12 +3,13 @@ import { ref, onMounted, computed } from 'vue';
 import { ElMessage } from 'element-plus';
 import api from './api';
 
+type LoginMode = 'tenant' | 'platform';
 const token = ref(localStorage.getItem('vl_token') || '');
 const platformToken = ref(localStorage.getItem('vl_platform_token') || '');
+const loginMode = ref<LoginMode>(localStorage.getItem('vl_login_mode') === 'platform' ? 'platform' : 'tenant');
 const login = ref({ tenantCode: 'shiyan', phone: '13800000001', password: 'Admin@123456' });
 const platformLogin = ref({ username: 'admin', password: 'VisitorLink@2026!' });
-const showPlatformLogin = ref(false);
-const menu = ref('dashboard');
+const menu = ref(loginMode.value === 'platform' ? 'tenants' : 'dashboard');
 const dashboard = ref<any>({});
 const invitations = ref<any[]>([]);
 const approvals = ref<any[]>([]);
@@ -21,6 +22,7 @@ const blacklist = ref<any[]>([]);
 const templates = ref<any[]>([]);
 const openCredentials = ref<any[]>([]);
 const operationLogs = ref<any[]>([]);
+const platformAudit = ref<any[]>([]);
 const channelForm = ref({
   channelType: 'dingtalk', corpId: '', appKey: '', appSecret: '', agentId: '',
   approvalProcessCode: '', approvalTemplateId: '', callbackSecret: '',
@@ -30,7 +32,7 @@ const newCode = ref({ sceneId: '', sceneName: '' });
 const blackForm = ref({ phone: '', personId: '', reason: '' });
 const templateForm = ref({ channelType: 'all', code: 'invitation_created', content: '', enabled: true });
 
-const menus = [
+const tenantMenus = [
   { key: 'dashboard', label: '概览', icon: '📊' },
   { key: 'invitations', label: '邀约与登记', icon: '📋' },
   { key: 'approvals', label: '审批待办', icon: '✅' },
@@ -42,9 +44,18 @@ const menus = [
   { key: 'templates', label: '通知模板', icon: '💬' },
   { key: 'openapi', label: '开放接口', icon: '🔑' },
   { key: 'audit', label: '操作审计', icon: '🧾' },
-  { key: 'tenants', label: '租户管理', icon: '🏫' },
 ];
-const title = computed(() => menus.find((m) => m.key === menu.value)?.label || '');
+const platformMenus = [
+  { key: 'tenants', label: '租户管理', icon: '🏫' },
+  { key: 'platform-audit', label: '跨租户审计', icon: '🧾' },
+];
+const activeMenus = computed(() => loginMode.value === 'platform' ? platformMenus : tenantMenus);
+const title = computed(() => activeMenus.value.find((m) => m.key === menu.value)?.label || '');
+const loggedIn = computed(() => loginMode.value === 'platform' ? !!platformToken.value : !!token.value);
+const identityLabel = computed(() => loginMode.value === 'platform' ? '平台管理员' : '租户管理员');
+const scopeText = computed(() => loginMode.value === 'platform'
+  ? '全局范围：仅管理租户开通、停用与跨租户审计，不查看校内业务数据'
+  : '本校范围：管理邀约、审批、核验、码物料、渠道、规则与运营配置');
 
 async function load() {
   try {
@@ -60,28 +71,47 @@ async function load() {
     blacklist.value = bl; templates.value = tpl; openCredentials.value = keys; operationLogs.value = ops;
   } catch (e: any) { ElMessage.error(e.message); }
 }
-async function loadTenants() {
-  if (!platformToken.value) { tenants.value = []; return; }
-  try { tenants.value = await api.get('/platform/tenants'); } catch { tenants.value = []; }
+async function loadPlatform() {
+  if (!platformToken.value) { tenants.value = []; platformAudit.value = []; return; }
+  const [t, auditRows] = await Promise.all([
+    api.get('/platform/tenants'), api.get('/platform/audit'),
+  ]);
+  tenants.value = t; platformAudit.value = auditRows;
 }
-onMounted(async () => { if (token.value) await load(); if (platformToken.value) await loadTenants(); });
+async function loadTenants() { await loadPlatform(); }
+
+function switchLoginMode(mode: LoginMode) {
+  loginMode.value = mode;
+  localStorage.setItem('vl_login_mode', mode);
+  menu.value = mode === 'platform' ? 'tenants' : 'dashboard';
+}
+
+onMounted(async () => {
+  if (loginMode.value === 'platform') { if (platformToken.value) await loadPlatform(); }
+  else if (token.value) await load();
+});
 
 async function doLogin() {
   try {
     const r = await api.post('/auth/admin-login', login.value);
     token.value = r.token; localStorage.setItem('vl_token', r.token);
-    ElMessage.success('登录成功'); await load();
+    switchLoginMode('tenant');
+    ElMessage.success('租户管理员登录成功'); menu.value = 'dashboard'; await load();
   } catch (e: any) { ElMessage.error(e.message); }
 }
 function logout() {
-  token.value = ''; platformToken.value = '';
-  localStorage.removeItem('vl_token'); localStorage.removeItem('vl_platform_token');
+  if (loginMode.value === 'platform') {
+    platformToken.value = ''; localStorage.removeItem('vl_platform_token'); menu.value = 'tenants';
+  } else {
+    token.value = ''; localStorage.removeItem('vl_token'); menu.value = 'dashboard';
+  }
 }
 async function doPlatformLogin() {
   try {
     const r = await api.post('/platform/auth/login', platformLogin.value);
     platformToken.value = r.token; localStorage.setItem('vl_platform_token', r.token);
-    showPlatformLogin.value = false; ElMessage.success('平台账号登录成功'); await loadTenants();
+    switchLoginMode('platform');
+    ElMessage.success('平台管理员登录成功'); menu.value = 'tenants'; await loadPlatform();
   } catch (e: any) { ElMessage.error(e.message); }
 }
 
@@ -118,33 +148,51 @@ const statusText: any = { 0: '草稿', 1: '待审批', 2: '待生效', 3: '生�
 </script>
 
 <template>
-  <div v-if="!token" class="login-page">
+  <div v-if="!loggedIn" class="login-page">
     <div class="login-card">
       <div class="logo">访</div>
       <h1>访客通 · 管理平台</h1>
-      <p>一码通行 · 安心到访</p>
-      <el-form label-width="80px">
+      <p>请选择登录身份，租户与平台界面相互隔离</p>
+      <div class="login-tabs">
+        <button :class="{ active: loginMode === 'tenant' }" @click="switchLoginMode('tenant')">租户管理员登录</button>
+        <button :class="{ active: loginMode === 'platform' }" @click="switchLoginMode('platform')">平台管理员登录</button>
+      </div>
+      <div class="scope-note">{{ scopeText }}</div>
+      <el-form v-if="loginMode === 'tenant'" label-width="80px" style="margin-top:18px">
         <el-form-item label="学校编码"><el-input v-model="login.tenantCode" placeholder="shiyan" /></el-form-item>
         <el-form-item label="手机号"><el-input v-model="login.phone" placeholder="13800000001" /></el-form-item>
         <el-form-item label="密码"><el-input v-model="login.password" type="password" show-password placeholder="Admin@123456" /></el-form-item>
-        <el-button type="primary" style="width:100%" @click="doLogin">登录</el-button>
+        <el-button type="primary" style="width:100%" @click="doLogin">进入租户管理台</el-button>
       </el-form>
-      <div class="hint">租户演示：shiyan / 13800000001 / Admin@123456<br/>平台演示：admin / VisitorLink@2026!</div>
+      <el-form v-else label-width="80px" style="margin-top:18px">
+        <el-form-item label="用户名"><el-input v-model="platformLogin.username" placeholder="admin" /></el-form-item>
+        <el-form-item label="密码"><el-input v-model="platformLogin.password" type="password" show-password placeholder="VisitorLink@2026!" /></el-form-item>
+        <el-button type="primary" style="width:100%" @click="doPlatformLogin">进入平台管理台</el-button>
+      </el-form>
+      <div class="hint" v-if="loginMode === 'tenant'">租户演示：shiyan / 13800000001 / Admin@123456</div>
+      <div class="hint" v-else>平台演示：admin / VisitorLink@2026!</div>
     </div>
   </div>
 
   <el-container v-else class="layout">
-    <el-aside width="220px" class="aside">
-      <div class="brand"><span class="logo sm">访</span> 访客通</div>
-      <div class="slogan">一码通行 · 安心到访</div>
+    <el-aside width="230px" class="aside">
+      <div class="brand"><span class="logo sm">访</span> 访客通 · {{ identityLabel }}</div>
+      <div class="slogan">{{ scopeText }}</div>
       <el-menu :default-active="menu" @select="menu = $event" class="nav">
-        <el-menu-item v-for="m in menus" :key="m.key" :index="m.key">
+        <el-menu-item v-for="m in activeMenus" :key="m.key" :index="m.key">
           <span>{{ m.icon }}</span><span style="margin-left:8px">{{ m.label }}</span>
         </el-menu-item>
       </el-menu>
     </el-aside>
     <el-container>
-      <el-header class="header"><b>{{ title }}</b><el-button size="small" @click="logout">退出登录</el-button></el-header>
+      <el-header class="header">
+        <div class="header-left">
+          <b>{{ title }}</b>
+          <el-tag size="small" :type="loginMode === 'platform' ? 'warning' : 'success'">{{ identityLabel }}</el-tag>
+          <span class="scope-inline">{{ scopeText }}</span>
+        </div>
+        <el-button size="small" @click="logout">退出登录</el-button>
+      </el-header>
       <el-main>
         <div v-if="menu === 'dashboard'">
           <el-row :gutter="16">
@@ -333,15 +381,9 @@ const statusText: any = { 0: '草稿', 1: '待审批', 2: '待生效', 3: '生�
         </el-card>
 
         <el-card v-else-if="menu === 'tenants'">
-          <template #header>
-            <div style="display:flex;justify-content:space-between;align-items:center">
-              <span>租户（学校）管理</span>
-              <el-button v-if="!platformToken" size="small" type="primary" @click="showPlatformLogin = true">平台账号登录</el-button>
-              <el-tag v-else type="success">平台账号已登录</el-tag>
-            </div>
-          </template>
-          <div v-if="!platformToken" class="msg">租户管理需平台管理员权限，请先登录平台账号</div>
-          <el-table :data="tenants" border size="small">
+          <template #header>租户（学校）管理 · 仅平台管理员可见</template>
+          <div class="msg">管理范围：创建学校、启用/停用学校；不查看具体访客业务数据。</div>
+          <el-table :data="tenants" border size="small" style="margin-top:12px">
             <el-table-column prop="id" label="ID" width="70" />
             <el-table-column prop="name" label="学校" />
             <el-table-column prop="code" label="编码" />
@@ -350,23 +392,32 @@ const statusText: any = { 0: '草稿', 1: '待审批', 2: '待生效', 3: '生�
             <el-table-column label="操作"><template #default="{row}"><el-button size="small" @click="toggleTenant(row)">{{ row.status ? '停用' : '启用' }}</el-button></template></el-table-column>
           </el-table>
         </el-card>
+
+        <el-card v-else-if="menu === 'platform-audit'">
+          <template #header>跨租户审计 · 仅平台管理员可见</template>
+          <div class="msg">管理范围：查看平台创建的租户及启停操作留痕，审计记录不展示访客敏感信息。</div>
+          <el-table :data="platformAudit" border size="small" style="margin-top:12px">
+            <el-table-column prop="tenant_id" label="租户ID" width="90" />
+            <el-table-column prop="actor_id" label="操作者" width="90" />
+            <el-table-column prop="action" label="动作" width="220" />
+            <el-table-column prop="target" label="对象" />
+            <el-table-column prop="created_at" label="时间" width="180" />
+          </el-table>
+        </el-card>
       </el-main>
     </el-container>
   </el-container>
-  <el-dialog v-model="showPlatformLogin" title="平台管理员登录" width="400px">
-    <el-form label-width="90px">
-      <el-form-item label="用户名"><el-input v-model="platformLogin.username" /></el-form-item>
-      <el-form-item label="密码"><el-input v-model="platformLogin.password" type="password" show-password /></el-form-item>
-    </el-form>
-    <template #footer><el-button type="primary" @click="doPlatformLogin">登录</el-button></template>
-  </el-dialog>
 </template>
 
 <style>
 * { box-sizing: border-box; }
 body { margin: 0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: #1f2937; }
 .login-page { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: linear-gradient(120deg,#16324f,#0f5f5c); }
-.login-card { width: 380px; background: #fff; border-radius: 16px; padding: 32px; text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,.25); }
+.login-card { width: 420px; background: #fff; border-radius: 16px; padding: 32px; text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,.25); }
+.login-tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+.login-tabs button { flex: 1; padding: 9px 6px; border: 1px solid #d1d5db; background: #f9fafb; border-radius: 8px; cursor: pointer; font-size: 13px; color: #4b5563; }
+.login-tabs button.active { border-color: #0f5f5c; background: #0f5f5c; color: #fff; font-weight: 600; }
+.scope-note { font-size: 12px; line-height: 1.6; color: #0f766e; background: #f0fdfa; border: 1px solid #ccfbf1; border-radius: 8px; padding: 8px 10px; }
 .login-card h1 { font-size: 20px; margin: 16px 0 4px; }
 .login-card p { color: #6b7280; font-size: 13px; margin-bottom: 24px; }
 .hint { font-size: 12px; color: #9ca3af; margin-top: 14px; }
@@ -379,7 +430,10 @@ body { margin: 0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", 
 .nav { background: transparent !important; border-right: none !important; }
 .nav .el-menu-item { color: #cbd5e1 !important; }
 .nav .el-menu-item.is-active { background: rgba(20,184,166,.25) !important; color: #fff !important; }
-.header { background: #fff; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center; justify-content: space-between; }
+.header { background: #fff; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.header-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.scope-inline { font-size: 12px; color: #6b7280; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.slogan { white-space: normal; line-height: 1.5; }
 .stat { text-align: center; padding: 10px 0; }
 .stat .num { font-size: 28px; font-weight: 700; color: #0f5f5c; }
 .stat .lbl { font-size: 12px; color: #6b7280; }
