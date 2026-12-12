@@ -24,6 +24,11 @@ function assert(cond, msg) {
   assert(t2.code === 0 && t2.data.token, '租户2管理员登录');
   const b = t2.data.token;
 
+  const brand = await api('/api/v1/public/tenant-brand?tenantCode=shiyan');
+  assert(brand.code === 0 && brand.data.code === 'shiyan' && !!brand.data.logoUrl, '租户品牌公开查询');
+  const brandMissing = await api('/api/v1/public/tenant-brand?tenantCode=missing');
+  assert(brandMissing.code !== 0, '未知租户品牌查询被拒');
+
   const emp = await api('/api/v1/auth/employee-login', { method: 'POST', body: { tenantCode: 'shiyan', phone: '13800000002', password: 'Teacher@123456' } });
   assert(emp.code === 0 && emp.data.token && emp.data.user.role === 1, '员工登录');
   const e = emp.data.token;

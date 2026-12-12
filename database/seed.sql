@@ -1,9 +1,9 @@
 -- 访客通 v3.0 种子数据（本地开发）
 USE visitorlink;
 
-INSERT INTO tenant (id, name, short_name, code, brand_color, welcome_text, status)
-VALUES (1, '实验小学', '实验小学', 'shiyan', '#14B8A6', '欢迎来到实验小学，请配合门岗核验', 1),
-       (2, '第三初级中学', '三中', 'sanzHong', '#2563EB', '欢迎来到第三初级中学', 1);
+INSERT INTO tenant (id, name, short_name, code, logo_url, brand_color, welcome_text, status)
+VALUES (1, '实验小学', '实验小学', 'shiyan', '/tenant-logos/shiyan.svg', '#14B8A6', '欢迎来到实验小学，请配合门岗核验', 1),
+       (2, '第三初级中学', '三中', 'sanzHong', '/tenant-logos/sanzhong.svg', '#2563EB', '欢迎来到第三初级中学', 1);
 
 INSERT INTO rule (tenant_id, scope, max_count, max_days, need_approval, self_register_enabled, self_register_need_approval, special_area_ids)
 VALUES (1, 'tenant', 10, 7, 1, 1, 1, '[]'),

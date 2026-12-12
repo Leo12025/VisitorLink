@@ -12,6 +12,7 @@ const loginMode = ref<LoginMode>(savedMode === 'platform' || savedMode === 'empl
 const login = ref({ tenantCode: 'shiyan', phone: '13800000001', password: 'Admin@123456' });
 const employeeLogin = ref({ tenantCode: 'shiyan', phone: '13800000002', password: 'Teacher@123456' });
 const platformLogin = ref({ username: 'admin', password: 'VisitorLink@2026!' });
+const tenantBrand = ref<any>(null);
 const menu = ref(loginMode.value === 'platform' ? 'tenants' : (loginMode.value === 'employee' ? 'employee-invitations' : 'dashboard'));
 const dashboard = ref<any>({});
 const invitations = ref<any[]>([]);
@@ -76,7 +77,24 @@ const scopeText = computed(() => loginMode.value === 'platform'
   ? '全局范围：仅管理租户开通、停用与跨租户审计，不查看校内业务数据'
   : (loginMode.value === 'employee'
     ? '个人范围：仅发起、查看、撤销本人邀约；不可审批或查看全校数据'
-    : '本校范围：管理邀约、审批、核验、码物料、渠道、规则与运营配置'));
+    : '本校能力：邀约、审批、核验、码物料、渠道、规则与运营配置；不可审批本人发起的邀约'));
+
+const activeTenantBrand = computed(() => loginMode.value === 'platform' ? null : tenantBrand.value);
+const brandColor = computed(() => activeTenantBrand.value?.brandColor || '#0f766e');
+const loginLogoUrl = computed(() => activeTenantBrand.value?.logoUrl || '');
+const loginInitials = computed(() => {
+  const name = activeTenantBrand.value?.shortName || activeTenantBrand.value?.name || '';
+  return name ? name.slice(0, 2) : '';
+});
+const loginTitle = computed(() => activeTenantBrand.value
+  ? `${activeTenantBrand.value.name} · 访客通管理台`
+  : '访客通 · 管理平台');
+const loginSubtitle = computed(() => activeTenantBrand.value
+  ? (activeTenantBrand.value.welcomeText || '已加载本校专属品牌与能力')
+  : '请选择登录身份，租户与平台界面相互隔离');
+const tenantCapabilities = computed(() => loginMode.value === 'employee'
+  ? ['本人邀约', '专属码', '状态跟踪']
+  : ['邀约管理', '审批通行', '码物料', '运营配置']);
 
 async function load() {
   try {
@@ -112,7 +130,27 @@ function switchLoginMode(mode: LoginMode) {
   menu.value = mode === 'platform' ? 'tenants' : (mode === 'employee' ? 'employee-invitations' : 'dashboard');
 }
 
+async function loadTenantBrand(code: string) {
+  try {
+    tenantBrand.value = await api.get(`/public/tenant-brand?tenantCode=${encodeURIComponent(code)}`);
+  } catch {
+    tenantBrand.value = null;
+  }
+}
+
+function applyLinkedTenant() {
+  if (typeof window === 'undefined') return;
+  const params = new URLSearchParams(window.location.search);
+  const code = (params.get('tenantCode') || params.get('tenant') || params.get('school') || params.get('code') || '').trim();
+  if (!code) return;
+  login.value.tenantCode = code;
+  employeeLogin.value.tenantCode = code;
+  switchLoginMode('tenant');
+  void loadTenantBrand(code);
+}
+
 onMounted(async () => {
+  if (!loggedIn.value) applyLinkedTenant();
   if (loginMode.value === 'platform') { if (platformToken.value) await loadPlatform(); }
   else if (loginMode.value === 'employee') { if (employeeToken.value) await loadEmployee(); }
   else if (token.value) await load();
@@ -228,17 +266,28 @@ const statusText: any = { 0: '草稿', 1: '待审批', 2: '待生效', 3: '生�
 
 <template>
   <div v-if="!loggedIn" class="login-page">
-    <div class="login-card">
-      <img class="logo" src="./assets/visitorlink-icon.svg" alt="访客通" />
-      <h1>访客通 · 管理平台</h1>
-      <p>三种身份独立入口，界面与数据范围相互隔离</p>
-      <div class="login-modes">
-        <button :class="{ active: loginMode === 'employee' }" @click="switchLoginMode('employee')">员工登录</button>
-        <span>·</span>
-        <button :class="{ active: loginMode === 'tenant' }" @click="switchLoginMode('tenant')">租户管理员</button>
-        <span>·</span>
-        <button :class="{ active: loginMode === 'platform' }" @click="switchLoginMode('platform')">平台管理员</button>
+    <div class="login-card" :style="{ '--brand-color': brandColor }">
+      <img v-if="loginLogoUrl" class="logo" :src="loginLogoUrl" :alt="activeTenantBrand?.name || '租户 Logo'" />
+      <div v-else-if="loginInitials" class="logo logo-text">{{ loginInitials }}</div>
+      <img v-else class="logo" src="./assets/visitorlink-icon.svg" alt="访客通" />
+      <h1>{{ loginTitle }}</h1>
+      <p>{{ loginSubtitle }}</p>
+      <div v-if="activeTenantBrand" class="tenant-brand-card">
+        <img v-if="loginLogoUrl" class="tenant-logo" :src="loginLogoUrl" alt="" />
+        <div v-else class="tenant-logo tenant-logo-text">{{ loginInitials }}</div>
+        <div class="tenant-brand-copy">
+          <strong>{{ activeTenantBrand.name }} · 本校租户能力</strong>
+          <span>{{ activeTenantBrand.welcomeText || '已按本校配置加载专属品牌与能力' }}</span>
+          <div class="capability-list">
+            <span v-for="cap in tenantCapabilities" :key="cap" class="capability-chip">{{ cap }}</span>
+          </div>
+        </div>
       </div>
+      <div class="login-tabs">
+        <button :class="{ active: loginMode === 'employee' }" @click="switchLoginMode('employee')">员工登录</button>
+        <button :class="{ active: loginMode === 'tenant' }" @click="switchLoginMode('tenant')">租户管理员登录</button>
+      </div>
+      <button class="platform-link" :class="{ active: loginMode === 'platform' }" @click="switchLoginMode('platform')">平台管理员登录</button>
       <div class="scope-note">{{ scopeText }}</div>
       <el-form v-if="loginMode === 'employee'" label-width="80px" style="margin-top:18px">
         <el-form-item label="学校编码"><el-input v-model="employeeLogin.tenantCode" placeholder="shiyan" /></el-form-item>
@@ -257,8 +306,8 @@ const statusText: any = { 0: '草稿', 1: '待审批', 2: '待生效', 3: '生�
         <el-form-item label="密码"><el-input v-model="platformLogin.password" type="password" show-password placeholder="VisitorLink@2026!" /></el-form-item>
         <el-button type="primary" style="width:100%" @click="doPlatformLogin">进入平台管理台</el-button>
       </el-form>
-      <div class="hint" v-if="loginMode === 'employee'">员工演示：shiyan / 13800000002 / Teacher@123456</div>
-      <div class="hint" v-else-if="loginMode === 'tenant'">租户演示：shiyan / 13800000001 / Admin@123456</div>
+      <div class="hint" v-if="loginMode === 'employee'">员工演示：{{ employeeLogin.tenantCode }} / 13800000002 / Teacher@123456</div>
+      <div class="hint" v-else-if="loginMode === 'tenant'">租户演示：{{ login.tenantCode }} / 13800000001 / Admin@123456</div>
       <div class="hint" v-else>平台演示：admin / VisitorLink@2026!</div>
     </div>
   </div>
@@ -559,15 +608,26 @@ const statusText: any = { 0: '草稿', 1: '待审批', 2: '待生效', 3: '生�
 body { margin: 0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: #1f2937; }
 .login-page { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: linear-gradient(120deg,#16324f,#0f5f5c); }
 .login-card { width: 420px; background: #fff; border-radius: 16px; padding: 32px; text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,.25); }
-.login-modes { display: flex; align-items: center; justify-content: center; gap: 6px; margin-bottom: 12px; }
-.login-modes button { padding: 0; border: none; background: none; cursor: pointer; font-size: 12px; color: #6b7280; }
-.login-modes button.active { color: #0f766e; font-weight: 700; text-decoration: underline; }
-.login-modes span { color: #d1d5db; font-size: 12px; }
-.scope-note { font-size: 12px; line-height: 1.6; color: #0f766e; background: #f0fdfa; border: 1px solid #ccfbf1; border-radius: 8px; padding: 8px 10px; }
+.login-tabs { display: flex; gap: 8px; margin-bottom: 6px; }
+.login-tabs button { flex: 1; padding: 10px 8px; border: 1px solid #d1d5db; background: #f9fafb; border-radius: 8px; cursor: pointer; font-size: 13px; color: #4b5563; }
+.login-tabs button.active { border-color: var(--brand-color, #0f5f5c); background: var(--brand-color, #0f5f5c); color: #fff; font-weight: 600; }
+.platform-link { display: inline-block; margin: 8px auto 12px; padding: 0; border: none; background: none; cursor: pointer; font-size: 12px; color: #6b7280; text-decoration: underline; }
+.platform-link.active { color: var(--brand-color, #0f766e); font-weight: 700; }
+.tenant-brand-card { display: flex; align-items: center; gap: 12px; text-align: left; padding: 12px; margin-bottom: 16px; border-radius: 10px; background: #f8fafc; border: 1px solid #e2e8f0; }
+.tenant-logo { width: 40px; height: 40px; border-radius: 10px; object-fit: contain; flex: none; }
+.tenant-logo-text { display: flex; align-items: center; justify-content: center; background: var(--brand-color, #0f5f5c); color: #fff; font-weight: 700; font-size: 14px; }
+.tenant-brand-copy { min-width: 0; }
+.tenant-brand-copy strong { display: block; font-size: 13px; color: #111827; }
+.tenant-brand-copy span { display: block; margin-top: 2px; font-size: 12px; color: #6b7280; line-height: 1.5; }
+.capability-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.capability-chip { padding: 2px 8px; border-radius: 999px; font-size: 11px; color: var(--brand-color, #0f766e); border: 1px solid currentColor; }
+.scope-note { font-size: 12px; line-height: 1.6; color: var(--brand-color, #0f766e); background: #f0fdfa; border: 1px solid #ccfbf1; border-radius: 8px; padding: 8px 10px; }
+.login-card .el-button--primary { background-color: var(--brand-color, #0f5f5c); border-color: var(--brand-color, #0f5f5c); }
 .login-card h1 { font-size: 20px; margin: 16px 0 4px; }
-.login-card p { color: #6b7280; font-size: 13px; margin-bottom: 24px; }
+.login-card p { color: #6b7280; font-size: 13px; margin-bottom: 16px; }
 .hint { font-size: 12px; color: #9ca3af; margin-top: 14px; }
 .logo { width: 52px; height: 52px; border-radius: 14px; display: inline-block; object-fit: contain; vertical-align: middle; }
+.logo-text { display: inline-flex; align-items: center; justify-content: center; background: var(--brand-color, #0f5f5c); color: #fff; font-size: 20px; font-weight: 800; }
 .logo.sm { width: 32px; height: 32px; border-radius: 8px; flex: none; }
 .layout { min-height: 100vh; }
 .aside { background: #16324f; color: #fff; padding: 18px 12px; }

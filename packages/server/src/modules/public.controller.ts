@@ -8,6 +8,27 @@ import { notify } from '../common/notification.service';
 /** 免登录公开接口：访客扫码专属码/固定码后进入，不暴露任何敏感字段 */
 @Controller('api/v1/public')
 export class PublicController {
+  /** 登录页按学校编码读取公开品牌信息，不返回任何敏感配置 */
+  @Get('tenant-brand')
+  async tenantBrand(@Query('tenantCode') tenantCode: string) {
+    const code = (tenantCode || '').trim();
+    if (!code) bizError('缺少学校编码', 40001);
+    const rows: any[] = await db.platformQuery(
+      'SELECT code, name, short_name, logo_url, brand_color, welcome_text FROM tenant WHERE code = ? AND status = 1',
+      [code]
+    );
+    if (!rows.length) bizError('学校不存在或已停用', 40400);
+    const t = rows[0];
+    return {
+      code: t.code,
+      name: t.name,
+      shortName: t.short_name || t.name,
+      logoUrl: t.logo_url || '',
+      brandColor: t.brand_color || '#0f766e',
+      welcomeText: t.welcome_text || '',
+    };
+  }
+
   @Get('resolve-invite')
   async resolve(@Query('scene') scene: string, @Query('phone') phone?: string) {
     const raw = Buffer.from(scene || '', 'base64url').toString('utf8');
