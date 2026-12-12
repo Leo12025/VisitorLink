@@ -1,6 +1,6 @@
 :root{--navy:#16324f;--brand:#0f5f5c;--accent:#14b8a6;--bg:#f5f7fa;--line:#e5e7eb;--ink:#1f2937;--muted:#6b7280}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;font-size:15px}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"MiSans VF","MiSans",-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;font-size:15px}
 a{color:var(--brand);text-decoration:none}
 .page{max-width:520px;margin:0 auto;padding:16px 16px 80px}
 .page.wide{max-width:900px}

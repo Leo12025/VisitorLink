@@ -1,4 +1,4 @@
-page{background:#f5f7fa;color:#1f2937;font-family:-apple-system,"PingFang SC",sans-serif;}
+page{background:#f5f7fa;color:#1f2937;font-family:"MiSans VF","MiSans",-apple-system,"PingFang SC",sans-serif;}
 .container{padding:20rpx;}
 .card{background:#fff;border-radius:20rpx;padding:28rpx;margin-bottom:20rpx;box-shadow:0 4rpx 16rpx rgba(0,0,0,.04);}
 .logo{width:96rpx;height:96rpx;display:block;margin:0 auto 16rpx;}

@@ -309,6 +309,7 @@ const statusText: any = { 0: '草稿', 1: '待审批', 2: '待生效', 3: '生�
       <div class="hint" v-if="loginMode === 'employee'">员工演示：{{ employeeLogin.tenantCode }} / 13800000002 / Teacher@123456</div>
       <div class="hint" v-else-if="loginMode === 'tenant'">租户演示：{{ login.tenantCode }} / 13800000001 / Admin@123456</div>
       <div class="hint" v-else>平台演示：admin / VisitorLink@2026!</div>
+      <div class="font-credit">字体：MiSans · Xiaomi</div>
     </div>
   </div>
 
@@ -605,7 +606,7 @@ const statusText: any = { 0: '草稿', 1: '待审批', 2: '待生效', 3: '生�
 
 <style>
 * { box-sizing: border-box; }
-body { margin: 0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: #1f2937; }
+body { margin: 0; font-family: "MiSans VF", "MiSans", -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: #1f2937; }
 .login-page { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: linear-gradient(120deg,#16324f,#0f5f5c); }
 .login-card { width: 420px; background: #fff; border-radius: 16px; padding: 32px; text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,.25); }
 .login-tabs { display: flex; gap: 8px; margin-bottom: 6px; }
@@ -626,6 +627,7 @@ body { margin: 0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", 
 .login-card h1 { font-size: 20px; margin: 16px 0 4px; }
 .login-card p { color: #6b7280; font-size: 13px; margin-bottom: 16px; }
 .hint { font-size: 12px; color: #9ca3af; margin-top: 14px; }
+.font-credit { font-size: 11px; color: #cbd5e1; margin-top: 4px; }
 .logo { width: 52px; height: 52px; border-radius: 14px; display: inline-block; object-fit: contain; vertical-align: middle; }
 .logo-text { display: inline-flex; align-items: center; justify-content: center; background: var(--brand-color, #0f5f5c); color: #fff; font-size: 20px; font-weight: 800; }
 .logo.sm { width: 32px; height: 32px; border-radius: 8px; flex: none; }

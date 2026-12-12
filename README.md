@@ -97,6 +97,7 @@ scripts/operations-test.js         第三阶段运营回归
 ## 说明
 
 - 共享库 + `tenant_id` 行级隔离：`db.query/execute` 强制要求 SQL 含 `:tenantId`，由 TenantContext 自动注入，前端传参不可覆盖；平台级操作走独立的 `platformQuery`。
+- 全局字体采用 MiSans：Web 管理台与 H5 通过小米官方 HyperOS CDN 加载可变字体 `MiSans VF`，小程序优先使用系统 MiSans；字体版权归小米，软件内保留「字体：MiSans · Xiaomi」署名。
 - 凭证存储通过 `PassStore` 抽象切换 Redis / MySQL，两种模式核验行为一致。
 - 渠道网关 `ChannelGateway` 已抽象钉钉 / 企微 / 小程序，并实现真实 access_token、免登、消息与审批待办 HTTP 客户端；未配置真实凭据时自动回落可识别的 Stub，便于本地跑通。
 - 开放接口独立于租户 JWT，使用 AppKey + HMAC-SHA256 签名、时间戳与 nonce 防重放；密钥明文只展示一次，调用与配置变更均写入操作审计。
