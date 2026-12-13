@@ -4,6 +4,26 @@
 
 > 完整设计与决策见 [访客通-开发文档.md](./访客通-开发文档.md)
 
+## 界面预览
+
+以下截图均来自本地演示环境（`shiyan` 租户），用于展示各端运行时内容。H5 四端与小程序共用同一套 API，可在浏览器直接复现；小程序页面位于 `packages/miniprogram`。
+
+### 网页管理后台
+
+| 租户管理台概览 | 审批待办 |
+| --- | --- |
+| <img src="./docs/screenshots/admin-dashboard.png" width="420" alt="网页管理后台概览"> | <img src="./docs/screenshots/admin-approvals.png" width="420" alt="网页管理后台审批待办"> |
+
+### H5 快速验证版（与小程序共用 API）
+
+| 邀约端 | 访客端 | 动态通行码 |
+| --- | --- | --- |
+| <img src="./docs/screenshots/h5-invite.png" width="220" alt="H5 邀约端"> | <img src="./docs/screenshots/h5-visitor.png" width="220" alt="H5 访客端"> | <img src="./docs/screenshots/h5-pass.png" width="220" alt="H5 动态通行码"> |
+
+| 管理端 | 门岗核验终端 |
+| --- | --- |
+| <img src="./docs/screenshots/h5-manage.png" width="220" alt="H5 管理端"> | <img src="./docs/screenshots/h5-verify.png" width="220" alt="H5 门岗核验终端"> |
+
 ## 环境
 
 - Node.js 22 / npm 10
