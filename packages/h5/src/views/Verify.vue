@@ -2,19 +2,35 @@
 import { ref, onMounted, onUnmounted, computed } from 'vue';
 import { Html5Qrcode } from 'html5-qrcode';
 import api from '../api';
+import {
+  loadPackage, savePackage, loadQueue, clearQueue, queueLog,
+  verifyOffline, decodeOfflineToken, type OfflinePackage,
+} from '../utils/offline-verify';
 
 const digital = ref('');
 const result = ref<any>(null);
 const err = ref('');
+const info = ref('');
 const scanning = ref(false);
 const devices = ref<any[]>([]);
 const deviceId = ref(localStorage.getItem('vl_deviceId') || '');
+const offlineMode = ref(false);
+const offlinePkg = ref<OfflinePackage | null>(null);
+const pendingCount = ref(0);
 const appointment = computed(() => result.value?.appointment || null);
 let scanner: Html5Qrcode | null = null;
 let lastAt = 0;
 let audioCtx: any = null;
 let clearTimer: any = null;
 
+function refreshOfflineState() {
+  offlinePkg.value = loadPackage(deviceId.value);
+  pendingCount.value = loadQueue(deviceId.value).length;
+}
+function onDeviceChange() {
+  if (deviceId.value) localStorage.setItem('vl_deviceId', deviceId.value);
+  refreshOfflineState();
+}
 async function loadDevices() {
   try {
     devices.value = await api.get('/admin/verify-devices');
@@ -22,35 +38,95 @@ async function loadDevices() {
       deviceId.value = devices.value[0]?.id || '';
     }
     if (deviceId.value) localStorage.setItem('vl_deviceId', deviceId.value);
+    refreshOfflineState();
     if (!devices.value.length) err.value = '未获取到本校核验设备，请先用管理员/门岗账号登录';
+    await syncOffline(true);
   } catch (e: any) {
     devices.value = [];
     err.value = '核验需门岗/管理员账号，请先到首页登录对应账号（' + e.message + '）';
   }
 }
-function onDeviceChange() {
-  if (deviceId.value) localStorage.setItem('vl_deviceId', deviceId.value);
+
+/** 联网预同步：先补传离线日志，再拉取最新公钥/离线码索引/撤销与黑名单快照 */
+async function syncOffline(silent = false) {
+  if (!deviceId.value) return;
+  try {
+    const queue = loadQueue(deviceId.value);
+    if (queue.length) {
+      const up = await api.post('/device/offline-upload', { deviceId: deviceId.value, logs: queue });
+      clearQueue(deviceId.value);
+      if (!silent) info.value = `已补传 ${up.accepted} 条离线核验记录` + (up.conflicts?.length ? `，冲突 ${up.conflicts.length} 条：${up.conflicts.map((c: any) => c.code).join(',')}` : '');
+    }
+    const pkg = await api.post('/device/offline-sync', { deviceId: deviceId.value });
+    savePackage(deviceId.value, pkg);
+    refreshOfflineState();
+    if (!silent) info.value = `离线包已同步：有效离线码 ${pkg.active.length} 条，公钥已更新` + (info.value ? '；' + info.value : '');
+  } catch (e: any) {
+    if (!silent) err.value = '同步失败：' + e.message;
+  }
 }
 
-async function verify(payload: any) {
-  err.value = '';
-  if (!deviceId.value) { err.value = '请先选择核验设备'; return; }
-  try {
-    const r = await api.post('/device/verify', {
-      ...payload, deviceId: deviceId.value, method: payload.digitalCode ? 2 : 1
+function showResult(r: any) {
+  result.value = r;
+  beep(r.pass);
+  if (clearTimer) clearTimeout(clearTimer);
+  clearTimer = setTimeout(() => { result.value = null; }, 15000);
+}
+
+async function verifyOnline(payload: any) {
+  const r = await api.post('/device/verify', {
+    ...payload, deviceId: deviceId.value, method: payload.digitalCode ? 2 : 1,
+  });
+  showResult(r);
+}
+
+async function verifyOfflineFlow(raw: string, method: number) {
+  const check = await verifyOffline(raw, offlinePkg.value, method);
+  if (check.payload) {
+    const p = check.payload;
+    showResult({
+      pass: check.pass,
+      reason: check.reason || undefined,
+      personName: p.vn,
+      isMinor: p.minor,
+      note: check.pass ? '离线核验放行（联网后自动补传）' : '离线核验拒绝',
+      appointment: {
+        code: p.code, visitorName: p.vn, visitorPhone: p.vp, reason: p.rs,
+        startTime: p.st, endTime: p.et, areaId: p.aid, areaName: p.an,
+        inviterName: p.inv, isMinor: p.minor, source: p.source,
+        deviceName: devices.value.find((d) => d.id === deviceId.value)?.name || deviceId.value,
+      },
     });
-    result.value = r;
-    beep(r.pass);
-    if (clearTimer) clearTimeout(clearTimer);
-    clearTimer = setTimeout(() => { result.value = null; }, 15000);
-  } catch (e: any) {
-    err.value = String(e.message || '').includes('权限')
-      ? '核验需门岗/管理员权限，请先到首页登录门岗或管理员账号' : e.message;
+    if (!check.pass) queueLog(deviceId.value, { nonce: p.nonce, result: 'deny', reason: check.reason, clientTime: Date.now(), method });
+    pendingCount.value = loadQueue(deviceId.value).length;
+  } else {
+    showResult({ pass: false, reason: check.reason, appointment: null });
+  }
+}
+
+async function verify(payload: any, raw?: string) {
+  err.value = ''; info.value = '';
+  if (!deviceId.value) { err.value = '请先选择核验设备'; return; }
+  const rawValue = raw || payload.token || payload.digitalCode || '';
+  const isOfflineToken = !!decodeOfflineToken(rawValue);
+  if (offlineMode.value || !navigator.onLine || isOfflineToken) {
+    await verifyOfflineFlow(rawValue, payload.digitalCode ? 2 : 1);
+    return;
+  }
+  try { await verifyOnline(payload); }
+  catch (e: any) {
+    if (!navigator.onLine || String(e.message || '').includes('Network')) {
+      offlineMode.value = true;
+      await verifyOfflineFlow(rawValue, payload.digitalCode ? 2 : 1);
+    } else {
+      err.value = String(e.message || '').includes('权限')
+        ? '核验需门岗/管理员权限，请先到首页登录门岗或管理员账号' : e.message;
+    }
   }
 }
 function verifyDigital() {
   if (!/^\d{6}$/.test(digital.value)) { err.value = '请输入 6 位数字码'; return; }
-  verify({ digitalCode: digital.value });
+  verify({ digitalCode: digital.value }, digital.value);
   digital.value = '';
 }
 
@@ -76,11 +152,11 @@ async function startScan() {
     if (!scanner) scanner = new Html5Qrcode('qr-reader');
     await scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: 240 }, (text) => {
       const now = Date.now();
-      if (now - lastAt < 2500) return; // 防重复扫码
+      if (now - lastAt < 2500) return;
       lastAt = now;
       let token = text;
       try { const parsed = JSON.parse(text); token = parsed.token || text; } catch {}
-      verify({ token });
+      verify({ token }, token);
     }, () => {});
     scanning.value = true;
   } catch (e: any) { err.value = '摄像头启动失败：' + e.message; }
@@ -88,8 +164,9 @@ async function startScan() {
 async function stopScan() {
   if (scanner && scanning.value) { await scanner.stop(); scanning.value = false; }
 }
-onMounted(loadDevices);
-onUnmounted(stopScan);
+function onOnline() { if (pendingCount.value) void syncOffline(); }
+onMounted(() => { loadDevices(); window.addEventListener('online', onOnline); });
+onUnmounted(() => { stopScan(); window.removeEventListener('online', onOnline); });
 </script>
 
 <template>
@@ -104,20 +181,26 @@ onUnmounted(stopScan);
       <select v-model="deviceId" @change="onDeviceChange">
         <option v-for="d in devices" :key="d.id" :value="d.id">{{ d.name }}（{{ d.id }}）</option>
       </select>
-      <a href="#/">返回首页登录</a>
+      <button class="mini-btn" :class="{ active: offlineMode }" @click="offlineMode = !offlineMode">
+        {{ offlineMode ? '离线核验模式（已开启）' : '切换离线核验模式' }}
+      </button>
+      <button class="mini-btn" @click="syncOffline()">同步离线包 / 补传</button>
+      <span class="pkg-state">有效码 {{ offlinePkg?.active?.length || 0 }} ｜ 待补传 {{ pendingCount }}</span>
+      <a href="#/">返回首页</a>
     </div>
+    <div v-if="info || err" class="status-bar" :class="{ err: !!err }">{{ err || info }}</div>
 
     <div class="grid">
       <section class="panel">
         <h2>6 位数字码核验</h2>
-        <p class="hint">访客通行码页会显示 6 位数字码，输入后点击核验</p>
+        <p class="hint">{{ offlineMode ? '离线模式：输入访客离线码 6 位数字，本地验签放行' : '访客通行码页会显示 6 位数字码，输入后点击核验' }}</p>
         <input v-model="digital" class="digits-input" maxlength="6" inputmode="numeric" placeholder="------" @keyup.enter="verifyDigital" />
         <button class="big-btn" @click="verifyDigital">核 验</button>
       </section>
 
       <section class="panel">
         <h2>扫码核验</h2>
-        <p class="hint">将访客动态二维码对准摄像头，自动核验</p>
+        <p class="hint">将访客动态二维码或离线二维码对准摄像头，自动核验</p>
         <div id="qr-reader" class="reader"></div>
         <button v-if="!scanning" class="big-btn ghost" @click="startScan">开启摄像头扫码</button>
         <button v-else class="big-btn ghost" @click="stopScan">关闭摄像头</button>
@@ -155,9 +238,14 @@ header{display:flex;align-items:center;justify-content:space-between;padding:20p
 .brand img.mark{width:32px;height:32px;border-radius:8px;flex:none}
 .dot{width:12px;height:12px;border-radius:50%;background:#14b8a6;box-shadow:0 0 12px #14b8a6}
 .clock{font-size:20px;font-family:monospace;color:#94a3b8}
-.device-bar{display:flex;align-items:center;gap:12px;max-width:1100px;margin:16px auto 0;color:#94a3b8;font-size:14px}
+.device-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;max-width:1100px;margin:16px auto 0;color:#94a3b8;font-size:14px}
 .device-bar select{background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:8px;padding:8px 12px;font-size:14px}
+.mini-btn{background:#1e293b;color:#5eead4;border:1px solid #14b8a6;border-radius:8px;padding:7px 12px;font-size:13px;cursor:pointer}
+.mini-btn.active{background:#0d9488;color:#fff}
+.pkg-state{color:#94a3b8}
 .device-bar a{margin-left:auto;color:#5eead4}
+.status-bar{max-width:1100px;margin:10px auto 0;padding:8px 12px;border-radius:8px;background:#164e63;color:#cffafe;font-size:13px}
+.status-bar.err{background:#7f1d1d;color:#fee2e2}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:20px;max-width:1100px;margin-left:auto;margin-right:auto}
 .panel{background:#1e293b;border:1px solid #334155;border-radius:20px;padding:30px}
 .panel h2{margin:0 0 6px;font-size:22px;color:#fff}

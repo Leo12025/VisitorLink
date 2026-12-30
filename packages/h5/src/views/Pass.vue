@@ -13,6 +13,9 @@ const checkedOut = ref(false);
 const feedbackDone = ref(false);
 const score = ref(5);
 const comment = ref('');
+const offline = ref<any>(null);
+const offlineQr = ref('');
+const offlineMsg = ref('');
 let timer: any = null;
 
 async function load() {
@@ -31,6 +34,17 @@ async function load() {
       else countdown.value--;
     }, 1000);
   } catch (e: any) { err.value = e.message; }
+}
+async function getOfflineCode() {
+  offlineMsg.value = '';
+  const invitationId = String(route.query.invitationId || '');
+  if (!invitationId) return;
+  try {
+    const r = await api.post('/passes/offline', { invitationId: Number(invitationId) });
+    offline.value = r;
+    offlineQr.value = await QRCode.toDataURL(r.token, { width: 260, margin: 1, color: { dark: '#0f766e', light: '#ffffff' } });
+    offlineMsg.value = '离线码已生成（一次性，约 1 小时内有效），手机断网时也可向门岗出示';
+  } catch (e: any) { offlineMsg.value = e.message; }
 }
 async function checkout() {
   const invitationId = String(route.query.invitationId || '');
@@ -72,6 +86,14 @@ onUnmounted(() => { if (timer) clearInterval(timer); });
         <div class="row"><span class="k">水印</span><span>{{pass.watermark}}</span></div>
       </div>
       <div style="margin-top:14px"><button class="ghost" @click="load">立即刷新</button></div>
+      <div v-if="!checkedOut && !offline" style="margin-top:10px"><button class="ghost block" @click="getOfflineCode">获取离线码（断网可用）</button></div>
+      <div v-if="offline" class="scene-box" style="margin-top:14px">
+        <div><b>离线通行码（一次性）</b> · {{new Date(offline.expireAt).toLocaleTimeString('zh-CN',{hour12:false})}} 前有效</div>
+        <div v-if="offlineQr" style="margin:10px auto"><img :src="offlineQr" alt="离线二维码" /></div>
+        <div class="digits">{{offline.digitalCode}}</div>
+        <p class="codebox">手机无网络时出示此离线二维码或 6 位数字码，门岗可本地验签放行</p>
+      </div>
+      <div v-if="offlineMsg" class="msg ok">{{offlineMsg}}</div>
       <div v-if="!checkedOut" style="margin-top:10px"><button class="block" @click="checkout">签离</button></div>
       <div v-if="checkedOut" class="msg">已签离，感谢使用</div>
       <div v-if="checkedOut && !feedbackDone" style="margin-top:12px;text-align:left">
