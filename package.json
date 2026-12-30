@@ -9,6 +9,11 @@
     "packages/h5"
   ],
   "scripts": {
+    "dev": "node scripts/cli.js dev",
+    "build": "node scripts/cli.js build",
+    "test": "node scripts/cli.js test",
+    "check": "node scripts/cli.js check",
+    "db:init": "node scripts/cli.js db",
     "db:migrate": "mysql --default-character-set=utf8mb4 -u root -proot < database/init.sql",
     "db:seed": "mysql --default-character-set=utf8mb4 -u root -proot < database/seed.sql",
     "dev:server": "npm run dev -w @visitorlink/server",
