@@ -104,6 +104,12 @@ const isDenied = (r) => r.status === 401 || r.status === 403 || (r.code && r.cod
   r = await api('/api/v1/device/verify', { method: 'POST', token: adminToken, body: { token: testPass.data.token, deviceId: 'UNREGISTERED-DEVICE', method: 1 } });
   check('M2 未登记设备核验被拒', r.data?.pass === false && /设备/.test(r.data?.reason || ''), JSON.stringify(r));
 
+  // S6: wx-login 不可免密冒充校内员工/管理员/门岗
+  r = await api('/api/v1/auth/wx-login', { method: 'POST', body: { tenantCode: 'shiyan', phone: '13800000001' } });
+  check('S6 wx-login 不可免密冒充租户管理员', isDenied(r), JSON.stringify(r));
+  r = await api('/api/v1/auth/wx-login', { method: 'POST', body: { tenantCode: 'shiyan', phone: '13800000003' } });
+  check('S6 wx-login 不可免密冒充门岗', isDenied(r), JSON.stringify(r));
+
   // 规则字段错配回归：两种命名都能保存
   r = await api('/api/v1/admin/rules', { method: 'PUT', token: adminToken, body: { max_count: 10, max_days: 7, need_approval: 1, self_register_enabled: 1, self_register_need_approval: 1 } });
   check('规则 snake_case 保存不报错', r.code === 0, JSON.stringify(r));
