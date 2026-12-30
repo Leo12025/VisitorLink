@@ -274,9 +274,17 @@ CREATE TABLE IF NOT EXISTS permission_grant (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS visitor_code (
-  tenant_id BIGINT UNSIGNED NOT NULL,
-  phone     VARCHAR(20) NOT NULL,
-  code      VARCHAR(6) NOT NULL,
-  expire_at DATETIME(3) NOT NULL,
+  tenant_id   BIGINT UNSIGNED NOT NULL,
+  phone       VARCHAR(20) NOT NULL,
+  code        VARCHAR(6) NOT NULL,
+  expire_at   DATETIME(3) NOT NULL,
+  sent_at     DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3),
+  send_count  INT DEFAULT 1,
   PRIMARY KEY (tenant_id, phone)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS platform_config (
+  config_key VARCHAR(64) PRIMARY KEY,
+  config_json JSON NOT NULL,
+  updated_at  DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

@@ -31,6 +31,19 @@ export const config = {
   redisEnabled: process.env.REDIS_ENABLED === 'true',
   redisUrl: process.env.REDIS_URL || 'redis://127.0.0.1:6379',
   publicBaseUrl: process.env.PUBLIC_BASE_URL || '',
+  sms: {
+    // provider: stub（本地演示，响应中返回演示码）| http（自定义短信网关）
+    provider: process.env.SMS_PROVIDER || 'stub',
+    enabled: process.env.SMS_ENABLED === 'true',
+    endpoint: process.env.SMS_ENDPOINT || '',
+    appKey: process.env.SMS_APP_KEY || '',
+    appSecret: process.env.SMS_APP_SECRET || '',
+    signName: process.env.SMS_SIGN_NAME || '访客通',
+    templateCode: process.env.SMS_TEMPLATE_CODE || 'visitor_login_code',
+    cooldownSec: Number(process.env.SMS_COOLDOWN_SEC || 60),
+    maxPerWindow: Number(process.env.SMS_MAX_PER_WINDOW || 5),
+    windowMinutes: Number(process.env.SMS_WINDOW_MINUTES || 10),
+  },
   passTtlSec: 60,
   // 数字码防暴破：同一租户+客户端 5 次失败锁定 15 分钟
   verify: { maxFailures: 5, lockMinutes: 15 },

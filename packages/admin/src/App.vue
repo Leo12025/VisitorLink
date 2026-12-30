@@ -37,6 +37,9 @@ const templates = ref<any[]>([]);
 const openCredentials = ref<any[]>([]);
 const operationLogs = ref<any[]>([]);
 const platformAudit = ref<any[]>([]);
+const smsForm = ref<any>({ provider: 'stub', enabled: false, endpoint: '', appKey: '', appSecret: '', signName: '访客通', templateCode: 'visitor_login_code', cooldownSec: 60, maxPerWindow: 5, windowMinutes: 10, hasSecret: false });
+const smsTestPhone = ref('');
+const smsMsg = ref('');
 const persons = ref<any[]>([]);
 const brandingForm = ref<any>({ code: '', name: '', shortName: '', logoUrl: '', brandColor: '#14B8A6', welcomeText: '' });
 const brandingMsg = ref('');
@@ -81,6 +84,7 @@ const employeeMenus = [
 ];
 const platformMenus = [
   { key: 'tenants', label: '租户管理', icon: '🏫' },
+  { key: 'sms-config', label: '短信配置', icon: '📱' },
   { key: 'platform-audit', label: '跨租户审计', icon: '🧾' },
 ];
 const activeMenus = computed(() => {
@@ -96,7 +100,7 @@ const identityLabel = computed(() => loginMode.value === 'platform'
   ? '平台管理员'
   : (loginMode.value === 'employee' ? '教职工' : '租户管理员'));
 const scopeText = computed(() => loginMode.value === 'platform'
-  ? '全局范围：仅管理租户开通、停用与跨租户审计，不查看校内业务数据'
+  ? '全局范围：管理租户开通/配置、租户管理员、短信配置与跨租户审计，不查看校内业务数据'
   : (loginMode.value === 'employee'
     ? '个人范围：仅发起、查看、撤销本人邀约；不可审批或查看全校数据'
     : '本校能力：邀约、审批、核验、码物料、渠道、规则与运营配置；不可审批本人发起的邀约'));
@@ -149,6 +153,28 @@ async function loadPlatform() {
     api.get('/platform/tenants'), api.get('/platform/audit'),
   ]);
   tenants.value = t; platformAudit.value = auditRows;
+  try { smsForm.value = await api.get('/platform/sms-config'); } catch { /* ignore */ }
+}
+async function saveSmsConfig() {
+  smsMsg.value = '';
+  try {
+    smsForm.value = await api.put('/platform/sms-config', {
+      provider: smsForm.value.provider, enabled: smsForm.value.enabled,
+      endpoint: smsForm.value.endpoint, appKey: smsForm.value.appKey,
+      appSecret: smsForm.value.appSecret || undefined,
+      signName: smsForm.value.signName, templateCode: smsForm.value.templateCode,
+      cooldownSec: smsForm.value.cooldownSec, maxPerWindow: smsForm.value.maxPerWindow,
+      windowMinutes: smsForm.value.windowMinutes,
+    });
+    ElMessage.success('短信配置已保存');
+  } catch (e: any) { smsMsg.value = e.message; }
+}
+async function testSmsConfig() {
+  smsMsg.value = '';
+  try {
+    const r = await api.post('/platform/sms-config/test', { phone: smsTestPhone.value });
+    smsMsg.value = r.mode === 'stub' ? `桩模式：未真正发送，演示码 ${r.demoCode || ''}` : '短信网关调用成功';
+  } catch (e: any) { smsMsg.value = e.message; }
 }
 async function loadTenants() { await loadPlatform(); }
 async function loadEmployee() {
@@ -1032,6 +1058,39 @@ const roleText: any = { 1: '教职工', 2: '访客', 3: '租户管理员', 4: '�
               <el-button type="primary" @click="addTenantAdmin">新增租户管理员</el-button>
             </div>
           </template>
+        </el-card>
+
+        <el-card v-else-if="menu === 'sms-config'">
+          <template #header>短信服务配置 · 仅平台管理员可见</template>
+          <div class="msg">用于访客手机号验证码登录。桩模式（stub）仅本地演示、不实际发送；生产选择 HTTP 网关并配置 endpoint、签名字段与鉴权密钥。密钥加密存储，读取时不回显明文（留空表示保持原密钥）。网关收到 POST：{ phone, code, signName, templateCode, appKey }，并携带 x-vl-timestamp / x-vl-signature（HMAC-SHA256）。</div>
+          <el-form :model="smsForm" label-width="130px" style="max-width:640px;margin-top:12px">
+            <el-form-item label="服务商模式">
+              <el-select v-model="smsForm.provider">
+                <el-option label="桩模式（本地演示）" value="stub" />
+                <el-option label="HTTP 短信网关" value="http" />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="启用发送"><el-switch v-model="smsForm.enabled" /></el-form-item>
+            <el-form-item label="网关地址"><el-input v-model="smsForm.endpoint" placeholder="https://sms.example.com/send" /></el-form-item>
+            <el-form-item label="AppKey"><el-input v-model="smsForm.appKey" /></el-form-item>
+            <el-form-item label="AppSecret">
+              <el-input v-model="smsForm.appSecret" type="password" show-password :placeholder="smsForm.hasSecret ? '已配置，留空保持不变' : '未配置'" />
+            </el-form-item>
+            <el-form-item label="短信签名"><el-input v-model="smsForm.signName" /></el-form-item>
+            <el-form-item label="模板编码"><el-input v-model="smsForm.templateCode" /></el-form-item>
+            <el-form-item label="发送冷却(秒)"><el-input-number v-model="smsForm.cooldownSec" :min="10" /></el-form-item>
+            <el-form-item label="窗口上限(条)"><el-input-number v-model="smsForm.maxPerWindow" :min="1" /></el-form-item>
+            <el-form-item label="统计窗口(分钟)"><el-input-number v-model="smsForm.windowMinutes" :min="1" /></el-form-item>
+            <el-form-item>
+              <el-button type="primary" @click="saveSmsConfig">保存配置</el-button>
+            </el-form-item>
+          </el-form>
+          <el-divider />
+          <div class="form-row">
+            <el-input v-model="smsTestPhone" placeholder="测试手机号" style="width:220px" />
+            <el-button @click="testSmsConfig">发送测试</el-button>
+          </div>
+          <div v-if="smsMsg" class="msg" style="margin-top:10px">{{ smsMsg }}</div>
         </el-card>
 
         <el-card v-else-if="menu === 'platform-audit'">

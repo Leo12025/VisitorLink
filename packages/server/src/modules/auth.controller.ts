@@ -6,24 +6,37 @@ import { config } from '../config';
 import { getGateway } from '../channels/channel.gateway';
 import { bizError } from '../common/response';
 import { digitalCode } from '../common/crypto';
+import { getSmsSettings, sendVisitorLoginCode } from '../common/sms.service';
 
 @Controller('api/v1/auth')
 export class AuthController {
-  /** 访客验证码下发（无密码，本地未接短信时返回演示码；生产走渠道发送） */
+  /** 访客验证码下发（频控 + 平台短信配置；未启用短信时 stub 返回演示码） */
   @Post('visitor-code')
   async visitorCode(@Body() body: any) {
     const tenant = await this.findTenant(body.tenantCode);
     const phone = String(body.phone || '').trim();
     if (!phone) bizError('请填写手机号');
+    const sms = await getSmsSettings();
+    const history: any[] = await db.platformQuery(
+      'SELECT sent_at, send_count FROM visitor_code WHERE tenant_id = ? AND phone = ?', [tenant.id, phone],
+    );
+    if (history.length) {
+      const elapsed = Date.now() - new Date(history[0].sent_at).getTime();
+      if (elapsed < sms.cooldownSec * 1000) bizError(`发送过于频繁，请 ${sms.cooldownSec} 秒后重试`, 42900);
+      const inWindow = elapsed < sms.windowMinutes * 60000;
+      const nextCount = (inWindow ? Number(history[0].send_count || 0) : 0) + 1;
+      if (nextCount > sms.maxPerWindow) bizError('验证码请求次数过多，请稍后再试', 42900);
+    }
     const code = digitalCode();
     await db.platformExecute(
-      'INSERT INTO visitor_code (tenant_id, phone, code, expire_at) VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL 5 MINUTE)) ON DUPLICATE KEY UPDATE code = VALUES(code), expire_at = VALUES(expire_at)',
-      [tenant.id, phone, code],
+      `INSERT INTO visitor_code (tenant_id, phone, code, expire_at, sent_at, send_count)
+       VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL 5 MINUTE), NOW(), 1)
+       ON DUPLICATE KEY UPDATE code = VALUES(code), expire_at = VALUES(expire_at), sent_at = NOW(),
+         send_count = CASE WHEN TIMESTAMPDIFF(MINUTE, sent_at, NOW()) < ? THEN send_count + 1 ELSE 1 END`,
+      [tenant.id, phone, code, sms.windowMinutes],
     );
-    try {
-      await getGateway('wxmini').sendMessage(phone, 'visitor_login_code', { content: `您的访客登录验证码为 ${code}，5 分钟内有效。` }, tenant.id);
-    } catch (e: any) { console.warn(`[visitor-code] 发送失败：${e.message}`); }
-    return { ok: true, expireMinutes: 5, ...(config.isProd ? {} : { demoCode: code }) };
+    const sent = await sendVisitorLoginCode(phone, code);
+    return { ok: true, expireMinutes: 5, mode: sent.mode, ...(sent.demoCode ? { demoCode: sent.demoCode } : {}) };
   }
 
   /** 访客手机号验证码登录：严格只签发 role=2 访客身份，不接触校内人员表 */

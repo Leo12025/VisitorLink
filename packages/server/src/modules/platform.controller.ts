@@ -5,6 +5,8 @@ import { bizError } from '../common/response';
 import { PlatformGuard } from '../common/guards';
 import { audit } from '../common/audit.service';
 import { createTenantAdmin, initializeTenantBasics } from '../common/tenant-init';
+import { publicSmsSettings, saveSmsSettings, sendVisitorLoginCode } from '../common/sms.service';
+import { digitalCode } from '../common/crypto';
 
 const TENANT_TEXT_COLUMNS: Record<string, string> = {
   name: 'name', shortName: 'short_name', code: 'code', domain: 'domain',
@@ -107,6 +109,27 @@ export class PlatformController {
     await db.platformExecute('UPDATE person SET password_hash = ?, status = 1 WHERE tenant_id = ? AND role = 3 AND id = ?', [hash, id, rows[0].id]);
     await audit(id, this.actor(req), 'platform.tenant.admin.reset_password', String(rows[0].id));
     return { ok: true };
+  }
+
+  @Get('sms-config')
+  async smsConfig() {
+    return publicSmsSettings();
+  }
+
+  @Put('sms-config')
+  async updateSmsConfig(@Req() req: any, @Body() body: any) {
+    const saved = await saveSmsSettings(body);
+    await audit(0, this.actor(req), 'platform.sms.config', 'sms', { provider: saved.provider, enabled: saved.enabled });
+    return saved;
+  }
+
+  @Post('sms-config/test')
+  async testSmsConfig(@Req() req: any, @Body() body: any) {
+    const phone = String(body.phone || '').trim();
+    if (!phone) bizError('请输入测试手机号', 40001);
+    const result = await sendVisitorLoginCode(phone, digitalCode());
+    await audit(0, this.actor(req), 'platform.sms.test', phone, { mode: result.mode });
+    return { ok: true, ...result };
   }
 
   @Get('audit')
