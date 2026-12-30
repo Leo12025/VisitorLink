@@ -15,6 +15,11 @@ const msg = ref('');
 const err = ref('');
 const token = ref(localStorage.getItem('vl_token') || '');
 const role = ref(Number(localStorage.getItem('vl_role') || 0));
+function readPermissions(): string[] {
+  try { const v = JSON.parse(localStorage.getItem('vl_permissions') || '[]'); return Array.isArray(v) ? v : []; }
+  catch { return []; }
+}
+const permissions = ref<string[]>(readPermissions());
 const logged = computed(() => !!token.value);
 
 async function sendCode() {
@@ -44,15 +49,31 @@ async function login() {
     localStorage.setItem('vl_tenantCode', tenantCode.value);
     localStorage.setItem('vl_phone', r.user.phone || phone.value);
     localStorage.setItem('vl_role', String(r.user.role));
+    if (Number(r.user.role) !== 2) {
+      permissions.value = await api.get('/admin/my-permissions');
+      localStorage.setItem('vl_permissions', JSON.stringify(permissions.value));
+    } else {
+      permissions.value = [];
+      localStorage.removeItem('vl_permissions');
+    }
     msg.value = `已登录：${r.user.name}（角色 ${r.user.role}）`;
   } catch (e: any) { err.value = e.message; }
 }
 
 function go(path: string) { router.push(path); }
-function logout() { localStorage.removeItem('vl_token'); localStorage.removeItem('vl_role'); token.value = ''; }
-const isStaff = computed(() => [1, 3, 4].includes(role.value));
-const canApprove = computed(() => [3, 4].includes(role.value));
-const canVerify = computed(() => [3, 4].includes(role.value));
+function logout() {
+  localStorage.removeItem('vl_token');
+  localStorage.removeItem('vl_role');
+  localStorage.removeItem('vl_permissions');
+  permissions.value = [];
+  token.value = '';
+}
+const canApprove = computed(() => permissions.value.length ? permissions.value.includes('invite.approve') : [3, 4].includes(role.value));
+const canVerify = computed(() => permissions.value.length ? permissions.value.includes('pass.verify') : [3, 4].includes(role.value));
+const canInvite = computed(() => permissions.value.length
+  ? permissions.value.includes('invite.create') || permissions.value.includes('invite.proxy')
+  : [1, 3].includes(role.value));
+const isStaff = computed(() => canApprove.value || canVerify.value || canInvite.value);
 
 onMounted(() => { if (route.query.tenantCode) tenantCode.value = String(route.query.tenantCode); });
 </script>
@@ -99,7 +120,7 @@ onMounted(() => { if (route.query.tenantCode) tenantCode.value = String(route.qu
     <div v-else class="card">
       <h2>选择端（当前角色 {{ role }}）</h2>
       <div class="row"><span>访客端</span><button @click="go('/visitor')">查看邀请 / 自助登记 / 通行码</button></div>
-      <div v-if="isStaff" class="row"><span>邀约端</span><button @click="go('/invite')">发起邀约并生成专属码</button></div>
+      <div v-if="canInvite" class="row"><span>邀约端</span><button @click="go('/invite')">发起邀约并生成专属码</button></div>
       <div v-if="canApprove" class="row"><span>管理端</span><button @click="go('/manage/approvals')">审批待办</button></div>
       <div v-if="canVerify" class="row"><span>核验终端</span><button @click="go('/verify')">独立大屏核验页</button></div>
       <div style="margin-top:16px"><button class="ghost block" @click="logout">退出登录</button></div>

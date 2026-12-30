@@ -18,6 +18,7 @@ async function resolveEntry() {
   if (!scene) { err.value = '缺少入口码 scene，请重新扫描静态二维码'; return; }
   try {
     const r = await api.get(`/public/resolve-entry?scene=${encodeURIComponent(scene)}`);
+    if (r.entryType !== 'visitor') { err.value = '该二维码是员工入口，请扫描访客入口码进行预约登记'; return; }
     entry.value = r;
     localStorage.setItem('vl_tenantCode', r.tenant?.code || 'shiyan');
     localStorage.setItem('vl_tenantId', String(r.tenantId));
