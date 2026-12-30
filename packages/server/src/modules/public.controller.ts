@@ -75,22 +75,33 @@ export class PublicController {
     };
   }
 
-  /** 固定访客码 scene 解析：供自助登记入口获取租户与 sceneId */
+  /** 固定码 scene 解析：visitor 供访客自助登记，invite 供校内员工扫码进入工作台 */
   @Get('resolve-entry')
   async entry(@Query('scene') scene: string) {
-    // 固定码 scene 格式：visitor:{tenantId}:{sceneId}:{sign}
+    // 固定码 scene 格式：{visitor|invite}:{tenantId}:{sceneId}:{sign}，type 参与 HMAC 防止跨类型冒用
     const raw = Buffer.from(scene || '', 'base64url').toString('utf8');
     const parts = raw.split(':');
     const sign = parts.pop();
     const [type, tenantId, sceneId] = parts;
-    if (type !== 'visitor' || !tenantId || !sceneId) bizError('无效的入口码');
-    const rows: any[] = await db.platformQuery('SELECT secret, status FROM entry_code WHERE tenant_id = ? AND code_type = 2 AND scene_id = ?', [tenantId, sceneId]);
+    if (!['visitor', 'invite'].includes(type) || !tenantId || !sceneId) bizError('无效的入口码');
+    const codeType = type === 'invite' ? 1 : 2;
+    const rows: any[] = await db.platformQuery(
+      'SELECT secret, status FROM entry_code WHERE tenant_id = ? AND code_type = ? AND scene_id = ?',
+      [tenantId, codeType, sceneId]
+    );
     if (!rows.length) bizError('入口码不存在', 40400);
     if (!rows[0].status) bizError('入口码已停用', 40900);
-    if (hmac(rows[0].secret, `visitor:${tenantId}:${sceneId}`) !== sign) bizError('入口码签名无效');
-    await db.platformExecute('UPDATE entry_code SET scan_count = scan_count + 1 WHERE tenant_id = ? AND scene_id = ? AND code_type = 2', [tenantId, sceneId]);
+    if (hmac(rows[0].secret, `${type}:${tenantId}:${sceneId}`) !== sign) bizError('入口码签名无效');
+    await db.platformExecute(
+      'UPDATE entry_code SET scan_count = scan_count + 1 WHERE tenant_id = ? AND scene_id = ? AND code_type = ?',
+      [tenantId, sceneId, codeType]
+    );
     const tenant: any[] = await db.platformQuery('SELECT name, code, logo_url, brand_color, welcome_text FROM tenant WHERE id = ?', [tenantId]);
-    return { tenantId: Number(tenantId), sceneId, tenant: tenant[0] || null };
+    return {
+      tenantId: Number(tenantId), sceneId, entryType: type,
+      audience: type === 'invite' ? 'employee' : 'visitor',
+      tenant: tenant[0] || null,
+    };
   }
   /** 监护人确认：免登录，凭手机号 + 验证码（演示码 123456，生产接短信服务） */
   @Post('guardian-confirm/:id')

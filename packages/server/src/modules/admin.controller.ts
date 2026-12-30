@@ -174,13 +174,16 @@ export class AdminController {
     if (!rows.length) bizError('入口码不存在', 40400);
     const r = rows[0];
     const tenant: any[] = await db.query('SELECT code FROM tenant WHERE id = :tenantId', {});
-    const scene = encodeScene(`${r.code_type === 1 ? 'invite' : 'visitor'}:${r.tenant_id}:${r.scene_id}`, r.secret);
+    const entryType = Number(r.code_type) === 1 ? 'invite' : 'visitor';
+    const scene = encodeScene(`${entryType}:${r.tenant_id}:${r.scene_id}`, r.secret);
     const origin = config.publicBaseUrl || req.headers.origin || `${req.protocol}://${req.get('host')}`;
-    const url = `${origin.replace(/\/$/, '')}/#/visitor/entry?scene=${encodeURIComponent(scene)}`;
+    const route = entryType === 'invite' ? '/staff/entry' : '/visitor/entry';
+    const url = `${origin.replace(/\/$/, '')}/#${route}?scene=${encodeURIComponent(scene)}`;
     const qrDataUrl = await QRCode.toDataURL(url, { width: 320, margin: 2, color: { dark: '#16324f', light: '#ffffff' } });
     return {
       id: r.id, codeType: r.code_type, sceneId: r.scene_id, sceneName: r.scene_name,
-      tenantCode: tenant[0]?.code, scene, url, qrDataUrl,
+      entryType, audience: entryType === 'invite' ? 'employee' : 'visitor',
+      tenantCode: tenant[0]?.code, scene, route, url, qrDataUrl,
       filename: `${tenant[0]?.code || 'tenant'}-${r.scene_id}.png`,
     };
   }
