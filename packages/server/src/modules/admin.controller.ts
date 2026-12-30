@@ -9,6 +9,7 @@ import { encrypt, hmacHex, randomSecret, encodeScene } from '../common/crypto';
 import { audit } from '../common/audit.service';
 import { config } from '../config';
 import { getGateway, saveCredential } from '../channels/channel.gateway';
+import { revokeOfflineCredentials } from '../common/offline.service';
 
 @Controller('api/v1/admin')
 @UseGuards(JwtGuard, PermissionGuard)
@@ -441,6 +442,12 @@ export class AdminController {
       'INSERT INTO blacklist (tenant_id, person_id, phone_hash, reason) VALUES (:tenantId, :pid, :ph, :reason)',
       { pid: personId, ph: phoneHash, reason: String(body.reason || '').slice(0, 255) },
     );
+    let revokePhone = phone || undefined;
+    if (!revokePhone && personId) {
+      const p: any[] = await db.query<any[]>('SELECT phone FROM person WHERE tenant_id = :tenantId AND id = :id', { id: personId });
+      revokePhone = p[0]?.phone || undefined;
+    }
+    if (revokePhone) await revokeOfflineCredentials(Number(req.user.tenantId), { phone: revokePhone });
     await audit(req.user.tenantId, req.user.userId, 'blacklist.create', phone ? `phone:${phone.slice(-4)}` : `person:${personId}`, { reason: body.reason || '' });
     return { ok: true };
   }

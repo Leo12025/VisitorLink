@@ -1,4 +1,5 @@
 import { db } from './db';
+import { revokeOfflineCredentials } from './offline.service';
 
 const STATUS = { PENDING: 1, READY: 2, REJECTED: 6 };
 
@@ -26,4 +27,5 @@ export async function advanceApproval(tenantId: number, invitationId: number): P
 export async function rejectApproval(tenantId: number, invitationId: number): Promise<void> {
   await db.platformExecute('UPDATE approval SET result = 2 WHERE tenant_id = ? AND invitation_id = ? AND result = 0', [tenantId, invitationId]);
   await db.platformExecute('UPDATE invitation SET status = ? WHERE tenant_id = ? AND id = ?', [STATUS.REJECTED, tenantId, invitationId]);
+  await revokeOfflineCredentials(tenantId, { invitationId });
 }

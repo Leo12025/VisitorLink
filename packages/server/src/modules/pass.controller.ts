@@ -7,6 +7,8 @@ import { digitalCode, hmacHex, randomToken } from '../common/crypto';
 import { audit } from '../common/audit.service';
 import { getPassStore } from '../common/pass-store';
 import { config } from '../config';
+import { issueOfflineCredential, syncOfflinePackage, uploadOfflineLogs } from '../common/offline.service';
+import { dbTimeToMs } from '../common/time';
 
 const STATUS = { READY: 2, ACTIVE: 3, DONE: 4, CANCELLED: 5, REJECTED: 6 };
 
@@ -67,8 +69,8 @@ export class PassController {
 
     // 时段校验：DATETIME 以 +08:00 解析，避免服务器时区偏差
     const now = Date.now();
-    const start = new Date(String(inv.start_time).replace(' ', 'T') + '+08:00').getTime();
-    const end = new Date(String(inv.end_time).replace(' ', 'T') + '+08:00').getTime();
+    const start = dbTimeToMs(inv.start_time);
+    const end = dbTimeToMs(inv.end_time);
     if (now < start || now > end) { if (isDigital) await this.recordFailure(tenantId, clientKey); return { pass: false, reason: '不在预约时段', appointment }; }
 
     // 区域权限：设备区域需在邀约授权区域内（支持同区域或授权区域的子区域）
@@ -102,19 +104,27 @@ export class PassController {
       openCommand: null, note: '本期人工放行，开闸接口已预留', appointment };
   }
 
+  /** 签发一次性离线通行凭证（RSA 签名，断网可由门岗本地验签） */
   @Post('passes/offline')
   async offline(@Req() req: any, @Body() body: any) {
     const inv: any[] = await db.query('SELECT * FROM invitation WHERE tenant_id = :tenantId AND id = :id', { id: body.invitationId });
     if (!inv.length) bizError('邀约不存在', 40400);
     if (!await this.canAccess(req, inv[0])) bizError('无权申请该邀约离线码', 40300);
-    if (![STATUS.READY, STATUS.ACTIVE].includes(inv[0].status)) bizError('邀约不可申请离线码', 40900);
-    const code = randomToken();
-    const expireAt = Date.now() + 30 * 60e3;
-    await db.execute(
-      'INSERT INTO pass_token (tenant_id, token, digital_code, invitation_id, person_id, type, expire_at, status) VALUES (:tenantId, :token, NULL, :iid, :pid, 2, :exp, 1)',
-      { token: code, iid: inv[0].id, pid: inv[0].visitor_id || 0, exp: new Date(expireAt) }
-    );
-    return { token: code, expireAt, oneTime: true };
+    return issueOfflineCredential(Number(req.user.tenantId), Number(body.invitationId), '*', 60);
+  }
+
+  /** 门岗联网预同步：下发公钥、有效离线码索引、撤销列表与黑名单快照 */
+  @Post('device/offline-sync')
+  @RequirePermission('pass.verify')
+  async offlineSync(@Req() req: any, @Body() body: any) {
+    return syncOfflinePackage(Number(req.user.tenantId), String(body.deviceId || ''));
+  }
+
+  /** 恢复联网后批量补传离线核验日志 */
+  @Post('device/offline-upload')
+  @RequirePermission('pass.verify')
+  async offlineUpload(@Req() req: any, @Body() body: any) {
+    return uploadOfflineLogs(Number(req.user.tenantId), String(body.deviceId || ''), body.logs || []);
   }
 
   /** 组装门岗核验页展示的预约信息 */

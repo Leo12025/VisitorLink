@@ -9,6 +9,7 @@ import { evaluateRule } from '../common/rule.engine';
 import { currentTenant } from '../common/tenant';
 import { audit } from '../common/audit.service';
 import { notify } from '../common/notification.service';
+import { revokeOfflineCredentials } from '../common/offline.service';
 
 const STATUS = { DRAFT: 0, PENDING: 1, READY: 2, ACTIVE: 3, DONE: 4, CANCELLED: 5, REJECTED: 6 };
 
@@ -108,6 +109,7 @@ export class InvitationController {
     if (!await this.canAccess(req, rows[0])) bizError('无权操作该邀约', 40300);
     if (![STATUS.PENDING, STATUS.READY].includes(rows[0].status)) bizError('当前状态不可撤销', 40900);
     await db.execute('UPDATE invitation SET status = :s WHERE tenant_id = :tenantId AND id = :id', { id, s: STATUS.CANCELLED });
+    await revokeOfflineCredentials(Number(req.user.tenantId), { invitationId: Number(id) });
     await audit(req.user.tenantId, req.user.userId, 'invitation.cancel', id);
     return { ok: true };
   }
@@ -214,6 +216,7 @@ export class InvitationController {
     if (![STATUS.READY, STATUS.ACTIVE, STATUS.PENDING].includes(rows[0].status)) bizError('当前状态不可签离', 40900);
     await db.execute('UPDATE invitation SET status = :s WHERE tenant_id = :tenantId AND id = :id', { id, s: STATUS.DONE });
     await db.execute('UPDATE pass_token SET status = 3 WHERE tenant_id = :tenantId AND invitation_id = :id', { id });
+    await revokeOfflineCredentials(Number(req.user.tenantId), { invitationId: Number(id) });
     await audit(req.user.tenantId, req.user.userId, 'visit.checkout', id);
     await this.safeNotify(req.user.tenantId, 'checkout_done', { visitorName: rows[0].visitor_name }, String(rows[0].visitor_phone));
     return { ok: true };
