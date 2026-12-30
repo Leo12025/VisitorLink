@@ -7,7 +7,7 @@ const router = useRouter();
 const route = useRoute();
 const f = ref<any>({
   visitorName: '', visitorPhone: '', isMinor: false, guardianName: '', guardianPhone: '',
-  guardianRelation: '', reason: '', sceneId: String(route.query.sceneId || 'gate')
+  guardianRelation: '', reason: '', sceneId: String(route.query.sceneId || localStorage.getItem('vl_sceneId') || 'gate')
 });
 const err = ref(''); const msg = ref('');
 const relations = ['父亲','母亲','祖父母','其他监护人'];
@@ -21,10 +21,11 @@ async function submit() {
       startTime: new Date().toISOString(),
       endTime: new Date(Date.now() + 2 * 3600e3).toISOString()
     });
-    msg.value = f.value.isMinor ? '登记成功，请监护人完成确认' : '登记成功，等待审批或生效';
+    msg.value = f.value.isMinor ? '登记成功，请监护人完成确认' : (r.status === 2 ? '登记成功，可直接领取通行码' : '登记成功，等待审批，可在「我的邀请」查询进度');
     setTimeout(() => {
       if (f.value.isMinor) router.push({ path: '/guardian', query: { id: String(r.id) } });
-      else router.push({ path: '/pass', query: { invitationId: String(r.id) } });
+      else if (r.status === 2) router.push({ path: '/pass', query: { invitationId: String(r.id) } });
+      else router.push('/visitor');
     }, 800);
   } catch (e: any) { err.value = e.message; }
 }
