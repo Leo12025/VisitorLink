@@ -1,12 +1,12 @@
 # 访客通 VisitorLink v3.0
 
-多租户校园访客治理平台。一款小程序承载访客 / 邀约 / 管理三端，网页管理平台，支持钉钉 / 企业微信按租户独立对接，固定邀约码、多 sceneId 固定访客码、单次邀约专属码、动态验证码（二维码 + 6 位数字码）。
+多租户校园访客治理平台。当前以 **H5 页面替代小程序** 承载访客 / 邀约 / 管理 / 门岗核验四端（小程序暂缓，保留历史代码），配套网页管理平台，支持钉钉 / 企业微信按租户独立对接，固定邀约码、多 sceneId 固定访客码、单次邀约专属码、动态验证码（二维码 + 6 位数字码）。
 
 > 完整设计与决策见 [访客通-开发文档.md](./访客通-开发文档.md)
 
 ## 界面预览
 
-以下截图均来自本地演示环境（`shiyan` 租户），用于展示各端运行时内容。H5 四端与小程序共用同一套 API，可在浏览器直接复现；小程序页面位于 `packages/miniprogram`。
+以下截图均来自本地演示环境（`shiyan` 租户），用于展示各端运行时内容。H5 四端在浏览器直接打开即可验证全部能力，是当前主推形态；`packages/miniprogram` 暂缓维护。
 
 ### 网页管理后台
 
@@ -34,24 +34,24 @@
 
 ```bash
 npm install
-npm run db:migrate   # 建库建表（database/init.sql，固定 utf8mb4）
-npm run db:seed      # 种子数据（平台/租户账号、学校、人员、区域、码物料与默认通知模板，仅执行一次）
-npm run dev:server   # API http://localhost:3000
-npm run dev:admin    # 管理后台 http://localhost:5173
-npm run dev:h5       # H5 快速验证版 http://localhost:5174
+npm run db:init      # 一键建库建表 + 种子数据（种子仅全新环境执行一次）
+npm run dev          # 一键同时启动 API(3000)、管理台(5173)、H5(5174)，Ctrl+C 全部停止
+npm run build        # 一键构建 server / admin / h5
+npm run test         # 一键执行四套回归（需先启动 API）
+npm run check        # 一键 build + test
 ```
+
+也可单独运行：`npm run db:migrate`、`npm run db:seed`、`npm run dev:server`、`npm run dev:admin`、`npm run dev:h5`、`npm run build:server / build:admin / build:h5`，或直接 `node scripts/cli.js dev|build|test|db|check`。
 
 数据库文件只有 `database/init.sql`（最终结构，可重复执行）与 `database/seed.sql`（本地演示数据，仅执行一次）。两个文件均声明 `SET NAMES utf8mb4`，应用连接池也固定使用 `utf8mb4`。
 
-H5 版与小程序共用全部 API，浏览器直接打开即可验证功能（含独立的核验终端页 `#/verify`），无需微信开发者工具。
+H5 为当前主推端，浏览器直接打开即可验证访客、邀约、管理、核验终端（`#/verify`）全部流程，无需微信开发者工具。小程序暂缓，保留 `packages/miniprogram` 历史代码。
 
 启用 Redis（可选）：
 
 ```bash
 REDIS_ENABLED=true REDIS_URL=redis://127.0.0.1:6379 npm run dev:server
 ```
-
-小程序：用微信开发者工具打开 `packages/miniprogram`，在 `app.js` 中把 `baseUrl` 改为可访问的 API 地址。
 
 ## 演示账号
 
@@ -78,6 +78,8 @@ REDIS_ENABLED=true REDIS_URL=redis://127.0.0.1:6379 npm run dev:server
 
 > 生产环境必须设置 `JWT_SECRET` 与 `PLATFORM_ADMIN_PASSWORD`，否则服务拒绝启动。渠道凭据在管理后台「渠道对接」按租户配置，未配置时自动使用桩模式；配置钉钉需 `appKey/appSecret`，配置企微需 `corpId/appSecret`，审批待办另需流程编码/模板 ID。开放接口密钥在「开放接口」创建，明文仅创建或重置时显示一次。
 
+**短信服务配置**：平台管理员可在「短信配置」页选择 `stub`（本地演示，开发环境返回演示码）或 `http`（自定义短信网关），配置 `endpoint / appKey / appSecret / 签名 / 模板编码` 与发送频控（默认 60 秒冷却、10 分钟最多 5 条）。密钥加密存储且不回显明文；HTTP 网关接收 `POST { phone, code, signName, templateCode, appKey }`，附带 `x-vl-timestamp` 与 `x-vl-signature`（HMAC-SHA256）。也可通过环境变量预设：`SMS_PROVIDER / SMS_ENABLED / SMS_ENDPOINT / SMS_APP_KEY / SMS_APP_SECRET / SMS_SIGN_NAME / SMS_TEMPLATE_CODE / SMS_COOLDOWN_SEC / SMS_MAX_PER_WINDOW / SMS_WINDOW_MINUTES`。
+
 ## 核心流程
 
 1. 登录 → 创建邀约（或访客自助登记，未成年人由监护人协助填写）
@@ -90,6 +92,7 @@ REDIS_ENABLED=true REDIS_URL=redis://127.0.0.1:6379 npm run dev:server
 ## 冒烟测试
 
 ```bash
+npm run test                      # 一键依次执行以下四套
 node scripts/smoke.js             # 功能冒烟（49 项）
 node scripts/security-test.js     # 安全回归（24 项，覆盖匿名建租户/伪造JWT/无密码登录/伪造回调/越权/免密冒充等）
 node scripts/operations-test.js   # 第三阶段运营/开放接口回归
@@ -105,11 +108,13 @@ database/init.sql                  MySQL 8.4 最终结构（全新环境执行�
 database/seed.sql                  种子数据（全新环境执行一次）
 packages/server                    NestJS 后端
 packages/admin                     Vue3 + Element Plus 管理平台
-packages/h5                        Vue3 H5 快速验证版（访客/邀约/管理 + 独立核验终端）
-packages/miniprogram               微信小程序（三端，后续正式审核发布）
+packages/h5                        Vue3 H5 主推端（访客/邀约/管理 + 独立核验终端）
+packages/miniprogram               微信小程序历史代码（暂缓维护）
+scripts/cli.js                     一键 dev / build / test / db / check 脚本
 scripts/smoke.js                   冒烟测试
 scripts/security-test.js           安全回归
 scripts/operations-test.js         第三阶段运营回归
+scripts/acceptance-test.js         五项验收能力回归
 ```
 
 ## 说明
@@ -121,3 +126,4 @@ scripts/operations-test.js         第三阶段运营回归
 - 渠道网关 `ChannelGateway` 已抽象钉钉 / 企微 / 小程序，并实现真实 access_token、免登、消息与审批待办 HTTP 客户端；未配置真实凭据时自动回落可识别的 Stub，便于本地跑通。
 - 开放接口独立于租户 JWT，使用 AppKey + HMAC-SHA256 签名、时间戳与 nonce 防重放；密钥明文只展示一次，调用与配置变更均写入操作审计。
 - 闸机 / 门禁与人脸仅预留接口与数据结构，本期人工核验放行。独立核验终端页（`packages/h5` 的 `#/verify`）支持 6 位数字码输入与摄像头扫码二维码，核验结果大屏展示并带声音提示，可部署到门岗一体机或平板浏览器。摄像头扫码需在 HTTPS 或 localhost 环境。
+- 断网核验（规划中）：联网时由设备预拉取短时预约快照与一次性签名离线码（`POST /api/v1/passes/offline` 已预留），断网期间设备本地校验签名/时段/区域/黑名单/一次性消费并写本地日志，恢复联网后批量补传 `access_log` 与冲突告警；涉密区域与特殊申请强制联网核验。
