@@ -91,7 +91,17 @@ const denied = (r) => r.status >= 400 || (r.code !== undefined && r.code !== 0) 
   const qr = await api(`/api/v1/admin/entry-codes/${initCodes.data.find((c) => c.code_type === 2).id}/qrcode`, { token: ta });
   check('后台可生成静态入口码二维码图片', qr.code === 0 && String(qr.data?.qrDataUrl || '').startsWith('data:image/png;base64,') && qr.data?.url.includes('scene='), JSON.stringify({ code: qr.code, hasImg: !!qr.data?.qrDataUrl }));
   const resolved = await api(`/api/v1/public/resolve-entry?scene=${encodeURIComponent(qr.data.scene)}`);
-  check('免登录解析静态码得到租户与 sceneId', resolved.code === 0 && resolved.data?.tenant?.code === code && resolved.data?.sceneId === 'gate', JSON.stringify(resolved));
+  check('免登录解析静态码得到租户与 sceneId', resolved.code === 0 && resolved.data?.tenant?.code === code && resolved.data?.sceneId === 'gate' && resolved.data?.entryType === 'visitor', JSON.stringify(resolved));
+
+  const staffQr = await api(`/api/v1/admin/entry-codes/${initCodes.data.find((c) => c.code_type === 1).id}/qrcode`, { token: ta });
+  check('固定邀约码生成员工扫码入口二维码', staffQr.code === 0 && staffQr.data?.entryType === 'invite' && staffQr.data?.audience === 'employee' && staffQr.data?.url.includes('#/staff/entry?scene='), JSON.stringify({ code: staffQr.code, route: staffQr.data?.route }));
+  const staffResolved = await api(`/api/v1/public/resolve-entry?scene=${encodeURIComponent(staffQr.data.scene)}`);
+  check('免登录解析固定邀约码得到员工入口与租户', staffResolved.code === 0 && staffResolved.data?.entryType === 'invite' && staffResolved.data?.audience === 'employee' && staffResolved.data?.tenant?.code === code && staffResolved.data?.sceneId === 'default', JSON.stringify(staffResolved));
+  const crossType = Buffer.from(Buffer.from(qr.data.scene, 'base64url').toString('utf8').replace(/^visitor:/, 'invite:')).toString('base64url');
+  const tampered = await api(`/api/v1/public/resolve-entry?scene=${encodeURIComponent(crossType)}`);
+  check('篡改入口码类型无法通过签名校验', denied(tampered), JSON.stringify(tampered));
+  const staffMyPerms = await api('/api/v1/admin/my-permissions', { token: st });
+  check('员工扫码登录后可读取生效权限决定入口', staffMyPerms.code === 0 && staffMyPerms.data.includes('invite.create') && !staffMyPerms.data.includes('invite.approve'), JSON.stringify(staffMyPerms));
 
   const vPhone = '137' + String(Date.now()).slice(-8);
   const vCode = await api('/api/v1/auth/visitor-code', { method: 'POST', body: { tenantCode: code, phone: vPhone } });

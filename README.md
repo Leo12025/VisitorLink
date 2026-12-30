@@ -72,7 +72,7 @@ REDIS_ENABLED=true REDIS_URL=redis://127.0.0.1:6379 npm run dev:server
 
 **权限模型**：7 个权限点（`invite.create` / `invite.proxy` / `invite.approve` / `pass.verify` / `log.query` / `person.manage` / `tenant.config`），支持按角色设置默认权限与按人员单独授权/收回，后端由 `PermissionGuard` 逐接口校验，替代硬编码角色判断。
 
-**登录与访客链路**：校内员工/管理员/门岗必须使用密码登录（`employee-login` / `admin-login`）；访客通过手机号验证码免密登录（`visitor-code` + `visitor-login`），`wx-login` 仅签发访客身份，杜绝免密冒充校内账号。后台「码物料」可生成并下载静态入口二维码，扫码经 `/public/resolve-entry` 解析租户与 sceneId，进入访客预约登记/查询；门岗 `#/verify` 自动加载本校核验设备并在核验结果中展示完整预约信息。
+**登录与访客链路**：校内员工/管理员/门岗必须使用密码登录（`employee-login` / `admin-login`）；访客通过手机号验证码免密登录（`visitor-code` + `visitor-login`），`wx-login` 仅签发访客身份，杜绝免密冒充校内账号。后台「码物料」可生成并下载静态入口二维码，扫码经 `/public/resolve-entry` 验签解析租户、sceneId 与入口类型：固定访客码（`code_type=2`，`visitor:` 签名）进入 `#/visitor/entry` 预约登记/查询；固定邀约码（`code_type=1`，`invite:` 签名）进入 `#/staff/entry` 员工扫码入口，密码登录后按 `/admin/my-permissions` 生效权限展示审批、核验、邀约等功能入口。H5 首页同样按生效权限显示菜单。门岗 `#/verify` 自动加载本校核验设备并在核验结果中展示完整预约信息。
 
 登录页以「员工登录 / 租户管理员登录」为两个主切换，学校编码支持手动输入或可搜索下拉选择，平台管理员保留小字入口。链接带 `?tenantCode=shiyan`（也兼容 `tenant`、`school`、`code`）时自动切到租户管理员、回填学校编码、展示该租户的 Logo/品牌色/欢迎语，并隐藏平台管理员入口以呈现学校专属界面；切到员工登录后学校编码同样保留。
 
