@@ -1,16 +1,8 @@
 const app = getApp();
-const { resolveEntry } = require('../../utils/scene.js');
 Page({
   data: { invitations: [], loading: true, sceneId: 'gate' },
   async onLoad(options) {
-    if (options.scene) {
-      try {
-        const r = await resolveEntry(app, options.scene);
-        this.setData({ sceneId: r.sceneId });
-      } catch (e) { wx.showToast({ icon: 'none', title: e.message }); }
-    } else {
-      this.setData({ sceneId: wx.getStorageSync('vl_sceneId') || 'gate' });
-    }
+    if (options.scene) this.setData({ sceneId: decodeURIComponent(options.scene).split(':').pop() || 'gate' });
     await this.load();
   },
   async load() {
