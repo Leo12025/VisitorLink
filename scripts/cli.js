@@ -100,6 +100,7 @@ const TEST = [
   ['test', process.execPath, ['scripts/security-test.js']],
   ['test', process.execPath, ['scripts/operations-test.js']],
   ['test', process.execPath, ['scripts/acceptance-test.js']],
+  ['test', process.execPath, ['scripts/offline-storage-test.js']],
 ];
 const DB = [
   ['db', NPM, ['run', 'db:migrate']],
@@ -111,7 +112,7 @@ const HELP = `访客通一键脚本
 
   dev     同时启动 API(3000)、管理台(5173)、H5(5174)
   build   依次构建 server / admin / h5
-  test    依次执行 smoke / security / operations / acceptance 回归（需先启动 API）
+  test    依次执行 smoke / security / operations / acceptance / offline-storage 回归（前四套需先启动 API）
   db      执行建库建表与种子数据（种子仅全新环境执行一次）
   check   先 build 再 test
   help    显示本帮助
