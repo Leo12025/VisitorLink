@@ -33,13 +33,20 @@
 ## 启动
 
 ```bash
-npm install
-npm run db:init      # 一键建库建表 + 种子数据（种子仅全新环境执行一次）
-npm run dev          # 一键同时启动 API(3000)、管理台(5173)、H5(5174)，Ctrl+C 全部停止
+npm run init         # 一键初始化：安装依赖 + 建库建表 + 首次种子数据（可重复执行，不会重复灌种子）
 npm run build        # 一键构建 server / admin / h5
+npm run dev          # 一键开发启动 API(3000) + 管理台(5173) + H5(5174)，Ctrl+C 全部停止
 npm run test         # 一键执行五套回归（前四套需先启动 API）
 npm run check        # 一键 build + test
 ```
+
+正式启动 server（先 `npm run build`，运行编译产物，强制 `NODE_ENV=production`）：
+
+```bash
+PORT=3000 JWT_SECRET=<密钥> PLATFORM_ADMIN_PASSWORD=<密码> npm run start   # 或 npm run start:server
+```
+
+`PORT`、`JWT_SECRET`、`PLATFORM_ADMIN_PASSWORD` 等配置统一走环境变量：既可直接导出进程环境变量，也可复制 `.env.example` 为根目录 `.env` 填写（进程环境变量优先于 `.env`）。正式启动时这三项必填，留 `.env` 即可直接 `npm run start`。开发单启 server 用 `npm run dev:server`；正式单启 server 用 `npm run start`。数据库初始化通过 `mysql2` 连接，同样读取 `DB_HOST / DB_PORT / DB_USER / DB_PASSWORD / DB_NAME`，默认 `127.0.0.1:3306 / root / root / visitorlink`。
 
 端口可通过环境变量修改，前端 `/api` 代理与测试目标会同步跟随 `PORT`：
 

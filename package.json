@@ -9,13 +9,16 @@
     "packages/h5"
   ],
   "scripts": {
+    "init": "node scripts/cli.js init",
     "dev": "node scripts/cli.js dev",
+    "start": "node scripts/cli.js start",
+    "start:server": "node scripts/cli.js start",
     "build": "node scripts/cli.js build",
     "test": "node scripts/cli.js test",
     "check": "node scripts/cli.js check",
     "db:init": "node scripts/cli.js db",
-    "db:migrate": "mysql --default-character-set=utf8mb4 -u root -proot < database/init.sql",
-    "db:seed": "mysql --default-character-set=utf8mb4 -u root -proot < database/seed.sql",
+    "db:migrate": "node scripts/cli.js db:migrate",
+    "db:seed": "node scripts/cli.js db:seed",
     "dev:server": "npm run dev -w @visitorlink/server",
     "dev:admin": "npm run dev -w @visitorlink/admin",
     "dev:h5": "npm run dev -w @visitorlink/h5",

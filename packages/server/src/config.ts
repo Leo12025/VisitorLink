@@ -1,5 +1,8 @@
+import * as path from 'path';
 import * as dotenv from 'dotenv';
-dotenv.config();
+
+// 从根目录 .env 载入环境变量（进程已显式设置的值优先，不会被覆盖）
+dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
 
 const isProd = process.env.NODE_ENV === 'production';
 const DEV_JWT_SECRET = 'visitorlink-LOCAL-DEV-ONLY-change-me-2026';
