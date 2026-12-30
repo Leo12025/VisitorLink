@@ -15,6 +15,14 @@ const platformLogin = ref({ username: 'admin', password: 'VisitorLink@2026!' });
 const tenantBrand = ref<any>(null);
 const linkedTenantCode = ref('');
 const tenantOptions = ref<any[]>([]);
+const myPermissions = ref<string[]>([]);
+const tenantForm = ref<any>({ id: null, name: '', shortName: '', code: '', domain: '', wxAppid: '', logoUrl: '', brandColor: '#14B8A6', welcomeText: '', planId: null, expireAt: '', status: 1, adminName: '', adminPhone: '', adminPassword: '' });
+const tenantAdmins = ref<any[]>([]);
+const tenantMsg = ref('');
+const permissionData = ref<any>({ catalog: [], roleDefaults: {}, grants: [] });
+const rolePermForm = ref<any>({ role: 1, permissions: [] });
+const personPermForm = ref<any>({ personId: null, permissions: [] });
+const qrMap = ref<Record<string, any>>({});
 const menu = ref(loginMode.value === 'platform' ? 'tenants' : (loginMode.value === 'employee' ? 'employee-invitations' : 'dashboard'));
 const dashboard = ref<any>({});
 const invitations = ref<any[]>([]);
@@ -33,6 +41,7 @@ const persons = ref<any[]>([]);
 const brandingForm = ref<any>({ code: '', name: '', shortName: '', logoUrl: '', brandColor: '#14B8A6', welcomeText: '' });
 const brandingMsg = ref('');
 const personForm = ref<any>({ name: '', phone: '', role: 1, password: '', status: 1 });
+const personPermissions = ref<string[]>([]);
 const personEditId = ref<number | null>(null);
 const personMsg = ref('');
 const myInvitations = ref<any[]>([]);
@@ -51,19 +60,20 @@ const blackForm = ref({ phone: '', personId: '', reason: '' });
 const templateForm = ref({ channelType: 'all', code: 'invitation_created', content: '', enabled: true });
 
 const tenantMenus = [
-  { key: 'dashboard', label: '概览', icon: '📊' },
-  { key: 'persons', label: '人员管理', icon: '👥' },
-  { key: 'branding', label: '租户品牌', icon: '🎨' },
-  { key: 'invitations', label: '邀约与登记', icon: '📋' },
-  { key: 'approvals', label: '审批待办', icon: '✅' },
-  { key: 'codes', label: '码物料', icon: '🔳' },
-  { key: 'channels', label: '渠道对接', icon: '🔗' },
-  { key: 'rules', label: '规则配置', icon: '⚙️' },
-  { key: 'logs', label: '通行台账', icon: '📖' },
-  { key: 'blacklist', label: '黑名单', icon: '⛔' },
-  { key: 'templates', label: '通知模板', icon: '💬' },
-  { key: 'openapi', label: '开放接口', icon: '🔑' },
-  { key: 'audit', label: '操作审计', icon: '🧾' },
+  { key: 'dashboard', label: '概览', icon: '📊', perm: 'invite.proxy' },
+  { key: 'persons', label: '人员管理', icon: '👥', perm: 'person.manage' },
+  { key: 'permissions', label: '权限配置', icon: '🛡️', perm: 'person.manage' },
+  { key: 'branding', label: '租户品牌', icon: '🎨', perm: 'tenant.config' },
+  { key: 'invitations', label: '邀约与登记', icon: '📋', perm: 'invite.proxy' },
+  { key: 'approvals', label: '审批待办', icon: '✅', perm: 'invite.approve' },
+  { key: 'codes', label: '码物料', icon: '🔳', perm: 'tenant.config' },
+  { key: 'channels', label: '渠道对接', icon: '🔗', perm: 'tenant.config' },
+  { key: 'rules', label: '规则配置', icon: '⚙️', perm: 'tenant.config' },
+  { key: 'logs', label: '通行台账', icon: '📖', perm: 'log.query' },
+  { key: 'blacklist', label: '黑名单', icon: '⛔', perm: 'tenant.config' },
+  { key: 'templates', label: '通知模板', icon: '💬', perm: 'tenant.config' },
+  { key: 'openapi', label: '开放接口', icon: '🔑', perm: 'tenant.config' },
+  { key: 'audit', label: '操作审计', icon: '🧾', perm: 'tenant.config' },
 ];
 const employeeMenus = [
   { key: 'employee-invitations', label: '我的邀约', icon: '📋' },
@@ -73,9 +83,11 @@ const platformMenus = [
   { key: 'tenants', label: '租户管理', icon: '🏫' },
   { key: 'platform-audit', label: '跨租户审计', icon: '🧾' },
 ];
-const activeMenus = computed(() => loginMode.value === 'platform'
-  ? platformMenus
-  : (loginMode.value === 'employee' ? employeeMenus : tenantMenus));
+const activeMenus = computed(() => {
+  if (loginMode.value === 'platform') return platformMenus;
+  if (loginMode.value === 'employee') return employeeMenus;
+  return tenantMenus.filter((m) => !myPermissions.value.length || myPermissions.value.includes(m.perm));
+});
 const title = computed(() => activeMenus.value.find((m) => m.key === menu.value)?.label || '');
 const loggedIn = computed(() => loginMode.value === 'platform'
   ? !!platformToken.value
@@ -107,21 +119,32 @@ const tenantCapabilities = computed(() => loginMode.value === 'employee'
   : ['邀约管理', '审批通行', '码物料', '运营配置']);
 
 async function load() {
-  try {
-    if (!token.value) return;
-    const [d, p, br, i, a, c, l, r, ch, bl, tpl, keys, ops] = await Promise.all([
-      api.get('/admin/dashboard'), api.get('/admin/persons'), api.get('/admin/branding'), api.get('/admin/invitations'), api.get('/approvals/pending'),
-      api.get('/admin/entry-codes'), api.get('/admin/logs'), api.get('/admin/rules'), api.get('/admin/channels'),
-      api.get('/admin/blacklist'), api.get('/admin/notification-templates'),
-      api.get('/admin/open-api-credentials'), api.get('/admin/operation-logs'),
-    ]);
-    dashboard.value = d; persons.value = p; brandingForm.value = br || {}; invitations.value = i; approvals.value = a; codes.value = c;
-    logs.value = l; rules.value = r || {}; channels.value = ch;
-    blacklist.value = bl; templates.value = tpl; openCredentials.value = keys; operationLogs.value = ops;
-  } catch (e: any) { ElMessage.error(e.message); }
+  if (!token.value) return;
+  try { myPermissions.value = await api.get('/admin/my-permissions'); } catch { myPermissions.value = []; }
+  const jobs: Array<[string, () => Promise<any>, (v: any) => void]> = [
+    ['dashboard', () => api.get('/admin/dashboard'), (v) => { dashboard.value = v; }],
+    ['persons', () => api.get('/admin/persons'), (v) => { persons.value = v; }],
+    ['branding', () => api.get('/admin/branding'), (v) => { brandingForm.value = v || {}; }],
+    ['invitations', () => api.get('/admin/invitations'), (v) => { invitations.value = v; }],
+    ['approvals', () => api.get('/approvals/pending'), (v) => { approvals.value = v; }],
+    ['entry-codes', () => api.get('/admin/entry-codes'), (v) => { codes.value = v; }],
+    ['logs', () => api.get('/admin/logs'), (v) => { logs.value = v; }],
+    ['rules', () => api.get('/admin/rules'), (v) => { rules.value = v || {}; }],
+    ['channels', () => api.get('/admin/channels'), (v) => { channels.value = v; }],
+    ['blacklist', () => api.get('/admin/blacklist'), (v) => { blacklist.value = v; }],
+    ['templates', () => api.get('/admin/notification-templates'), (v) => { templates.value = v; }],
+    ['openapi', () => api.get('/admin/open-api-credentials'), (v) => { openCredentials.value = v; }],
+    ['audit', () => api.get('/admin/operation-logs'), (v) => { operationLogs.value = v; }],
+  ];
+  for (const [key, run, apply] of jobs) {
+    const perm = tenantMenus.find((m) => m.key === key)?.perm;
+    if (perm && myPermissions.value.length && !myPermissions.value.includes(perm)) continue;
+    try { apply(await run()); } catch (e: any) { console.warn(`[load] ${key} 加载失败：${e.message}`); }
+  }
+  if (myPermissions.value.includes('person.manage')) await loadPermissions();
 }
 async function loadPlatform() {
-  if (!platformToken.value) { tenants.value = []; platformAudit.value = []; return; }
+  if (!platformToken.value) { tenants.value = []; platformAudit.value = []; tenantAdmins.value = []; return; }
   const [t, auditRows] = await Promise.all([
     api.get('/platform/tenants'), api.get('/platform/audit'),
   ]);
@@ -269,10 +292,12 @@ async function toggleTemplate(id: number) { await api.post(`/admin/notification-
 function resetPersonForm() {
   personEditId.value = null;
   personForm.value = { name: '', phone: '', role: 1, password: '', status: 1 };
+  personPermissions.value = [];
 }
 function editPerson(row: any) {
   personEditId.value = row.id;
   personForm.value = { name: row.name, phone: row.phone, role: row.role, password: '', status: row.status };
+  personPermissions.value = grantsFor(2, row.id);
   personMsg.value = '';
 }
 async function savePerson() {
@@ -284,6 +309,9 @@ async function savePerson() {
       role: Number(personForm.value.role),
       status: Number(personForm.value.status),
     };
+    if (personPermissions.value.length || (personEditId.value && grantsFor(2, personEditId.value).length)) {
+      payload.permissions = personPermissions.value;
+    }
     if (personEditId.value) {
       await api.put(`/admin/persons/${personEditId.value}`, payload);
       ElMessage.success('人员信息已更新');
@@ -345,6 +373,107 @@ async function toggleOpenCredential(row: any) {
   await load();
 }
 async function toggleTenant(t: any) { await api.put(`/platform/tenants/${t.id}/status`, { status: t.status ? 0 : 1 }); await loadTenants(); }
+function resetTenantForm() {
+  tenantForm.value = { id: null, name: '', shortName: '', code: '', domain: '', wxAppid: '', logoUrl: '', brandColor: '#14B8A6', welcomeText: '', planId: null, expireAt: '', status: 1, adminName: '', adminPhone: '', adminPassword: '' };
+  tenantAdmins.value = [];
+  tenantMsg.value = '';
+}
+async function editTenant(t: any) {
+  tenantMsg.value = '';
+  tenantForm.value = {
+    id: t.id, name: t.name, shortName: t.short_name || t.name, code: t.code,
+    domain: t.domain || '', wxAppid: t.wx_appid || '', logoUrl: t.logo_url || '',
+    brandColor: t.brand_color || '#14B8A6', welcomeText: t.welcome_text || '',
+    planId: t.plan_id || null, expireAt: t.expire_at ? String(t.expire_at).slice(0, 16) : '',
+    status: t.status ? 1 : 0, adminName: '', adminPhone: '', adminPassword: '',
+  };
+  await loadTenantAdmins(t.id);
+}
+async function loadTenantAdmins(id: number) {
+  try { tenantAdmins.value = await api.get(`/platform/tenants/${id}/admins`); }
+  catch (e: any) { tenantMsg.value = e.message; }
+}
+async function saveTenant() {
+  tenantMsg.value = '';
+  try {
+    const f = tenantForm.value;
+    if (f.id) {
+      await api.put(`/platform/tenants/${f.id}`, {
+        name: f.name, shortName: f.shortName, code: f.code, domain: f.domain,
+        wxAppid: f.wxAppid, logoUrl: f.logoUrl, brandColor: f.brandColor,
+        welcomeText: f.welcomeText, planId: f.planId, expireAt: f.expireAt || null, status: f.status,
+      });
+      ElMessage.success('租户基本信息已更新');
+    } else {
+      if (!f.adminName || !f.adminPhone || f.adminPassword?.length < 6) {
+        tenantMsg.value = '开通租户时必须填写租户管理员姓名、手机号与至少 6 位初始密码';
+        return;
+      }
+      await api.post('/platform/tenants', {
+        name: f.name, shortName: f.shortName, code: f.code, domain: f.domain,
+        wxAppid: f.wxAppid, logoUrl: f.logoUrl, brandColor: f.brandColor,
+        welcomeText: f.welcomeText, planId: f.planId, expireAt: f.expireAt || null,
+        admin: { name: f.adminName, phone: f.adminPhone, password: f.adminPassword },
+      });
+      ElMessage.success('租户与租户管理员已开通');
+      resetTenantForm();
+    }
+    await loadTenants();
+  } catch (e: any) { tenantMsg.value = e.message; }
+}
+async function addTenantAdmin() {
+  tenantMsg.value = '';
+  try {
+    const f = tenantForm.value;
+    await api.post(`/platform/tenants/${f.id}/admin`, { name: f.adminName, phone: f.adminPhone, password: f.adminPassword });
+    ElMessage.success('租户管理员已创建');
+    f.adminName = ''; f.adminPhone = ''; f.adminPassword = '';
+    await loadTenantAdmins(f.id);
+  } catch (e: any) { tenantMsg.value = e.message; }
+}
+async function resetTenantAdminPassword(row: any) {
+  try {
+    const { value } = await ElMessageBox.prompt(`为「${row.name}」设置新密码（至少 6 位）`, '重置租户管理员密码', {
+      inputType: 'password', inputPattern: /.{6,}/, inputErrorMessage: '密码至少 6 位',
+    });
+    await api.post(`/platform/tenants/${tenantForm.value.id}/admin/reset-password`, { personId: row.id, password: value });
+    ElMessage.success('租户管理员密码已重置');
+    await loadTenantAdmins(tenantForm.value.id);
+  } catch (e: any) { if (e !== 'cancel' && e !== 'close') ElMessage.error(e.message || '操作失败'); }
+}
+async function loadPermissions() {
+  try { permissionData.value = await api.get('/admin/permissions'); }
+  catch (e: any) { console.warn(`[load] permissions 加载失败：${e.message}`); }
+}
+function grantsFor(targetType: number, targetId: number): string[] {
+  return (permissionData.value.grants || [])
+    .filter((g: any) => g.target_type === targetType && g.target_id === targetId && g.enabled === 1)
+    .map((g: any) => g.permission_code);
+}
+function selectRolePermissions(role: number) {
+  rolePermForm.value = { role, permissions: grantsFor(1, role) };
+}
+function selectPersonPermissions(personId: number) {
+  personPermForm.value = { personId, permissions: grantsFor(2, personId) };
+}
+async function saveRolePermissions() {
+  try {
+    await api.put(`/admin/permissions/roles/${rolePermForm.value.role}`, { permissions: rolePermForm.value.permissions });
+    ElMessage.success('角色权限已保存');
+    await loadPermissions(); selectRolePermissions(rolePermForm.value.role);
+  } catch (e: any) { ElMessage.error(e.message); }
+}
+async function savePersonPermissions() {
+  try {
+    await api.put(`/admin/permissions/persons/${personPermForm.value.personId}`, { permissions: personPermForm.value.permissions });
+    ElMessage.success('人员权限已保存');
+    await loadPermissions(); selectPersonPermissions(personPermForm.value.personId);
+  } catch (e: any) { ElMessage.error(e.message); }
+}
+async function showQrcode(id: number) {
+  try { qrMap.value[id] = await api.get(`/admin/entry-codes/${id}/qrcode`); }
+  catch (e: any) { ElMessage.error(e.message); }
+}
 
 async function createInvitation(form: any) {
   const r = await api.post('/invitations', {
@@ -555,6 +684,12 @@ const roleText: any = { 1: '教职工', 2: '访客', 3: '租户管理员', 4: '�
               </el-select>
             </el-form-item>
             <el-form-item v-if="!personEditId" label="初始密码"><el-input v-model="personForm.password" type="password" show-password placeholder="至少 6 位" /></el-form-item>
+            <el-form-item label="单独授权">
+              <el-checkbox-group v-model="personPermissions">
+                <el-checkbox v-for="p in permissionData.catalog" :key="p.code" :value="p.code">{{ p.name }}</el-checkbox>
+              </el-checkbox-group>
+              <div class="hint">留空则沿用角色默认权限；勾选后以所选权限为准（可在「权限配置」中调整）</div>
+            </el-form-item>
             <el-form-item label="状态"><el-switch v-model="personForm.status" :active-value="1" :inactive-value="0" active-text="启用" inactive-text="停用" /></el-form-item>
             <el-form-item>
               <el-button type="primary" @click="savePerson">{{ personEditId ? '保存修改' : '新增人员' }}</el-button>
@@ -575,6 +710,48 @@ const roleText: any = { 1: '教职工', 2: '访客', 3: '租户管理员', 4: '�
                 <el-button size="small" type="warning" @click="resetPersonPassword(row)">重置密码</el-button>
               </template>
             </el-table-column>
+          </el-table>
+        </el-card>
+
+        <el-card v-else-if="menu === 'permissions'">
+          <template #header>权限配置（按角色 / 按人员）</template>
+          <div class="msg">按角色设置默认权限，或为单个员工单独授权/收回权限（如给老师开通审批或核验）；单独授权优先于角色默认权限。内控：任何审批人均不可审批自己发起的邀约。</div>
+          <el-row :gutter="16" style="margin-top:12px">
+            <el-col :span="12">
+              <h3>角色默认权限</h3>
+              <el-form label-width="90px">
+                <el-form-item label="角色">
+                  <el-select v-model="rolePermForm.role" @change="selectRolePermissions(rolePermForm.role)">
+                    <el-option :value="1" label="教职工" /><el-option :value="3" label="租户管理员" /><el-option :value="4" label="门岗" />
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="权限点">
+                  <el-checkbox-group v-model="rolePermForm.permissions">
+                    <el-checkbox v-for="p in permissionData.catalog" :key="p.code" :value="p.code">{{ p.name }}</el-checkbox>
+                  </el-checkbox-group>
+                </el-form-item>
+                <el-form-item><el-button type="primary" @click="saveRolePermissions">保存角色权限</el-button></el-form-item>
+              </el-form>
+            </el-col>
+            <el-col :span="12">
+              <h3>人员单独授权</h3>
+              <el-form label-width="90px">
+                <el-form-item label="人员">
+                  <el-select v-model="personPermForm.personId" @change="selectPersonPermissions(personPermForm.personId)" filterable placeholder="选择本校人员">
+                    <el-option v-for="p in persons" :key="p.id" :value="p.id" :label="`${p.name}（${roleText[p.role] || p.role}）`" />
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="权限点">
+                  <el-checkbox-group v-model="personPermForm.permissions">
+                    <el-checkbox v-for="p in permissionData.catalog" :key="p.code" :value="p.code">{{ p.name }}</el-checkbox>
+                  </el-checkbox-group>
+                </el-form-item>
+                <el-form-item><el-button type="primary" :disabled="!personPermForm.personId" @click="savePersonPermissions">保存人员权限</el-button></el-form-item>
+              </el-form>
+            </el-col>
+          </el-row>
+          <el-table :data="permissionData.catalog" border size="small" style="margin-top:12px">
+            <el-table-column prop="code" label="权限编码" width="180" /><el-table-column prop="name" label="名称" width="140" /><el-table-column prop="description" label="说明" />
           </el-table>
         </el-card>
 
@@ -658,8 +835,21 @@ const roleText: any = { 1: '教职工', 2: '访客', 3: '租户管理员', 4: '�
             <el-table-column prop="scene_id" label="sceneId" />
             <el-table-column prop="scan_count" label="扫码次数" />
             <el-table-column label="scene（用于生成物料）"><template #default="{row}"><code class="scene">{{ row.scene }}</code></template></el-table-column>
-            <el-table-column label="操作" width="100"><template #default="{row}"><el-button size="small" @click="resetCode(row.id)">重置</el-button></template></el-table-column>
+            <el-table-column label="操作" width="180">
+              <template #default="{row}">
+                <el-button size="small" @click="showQrcode(row.id)">生成二维码</el-button>
+                <el-button size="small" @click="resetCode(row.id)">重置</el-button>
+              </template>
+            </el-table-column>
           </el-table>
+          <div v-for="(q, id) in qrMap" :key="id" class="scene-box" style="display:flex;align-items:center;gap:16px;margin-top:12px">
+            <img :src="q.qrDataUrl" :alt="q.sceneName" style="width:140px;height:140px;background:#fff" />
+            <div>
+              <div><b>{{ q.sceneName || q.sceneId }}</b> · 扫码直达访客入口</div>
+              <div class="codebox" style="margin:6px 0">{{ q.url }}</div>
+              <a :href="q.qrDataUrl" :download="q.filename" class="el-button el-button--primary el-button--small">下载二维码图片</a>
+            </div>
+          </div>
           <div class="form-row">
             <el-input v-model="newCode.sceneId" placeholder="sceneId，如 reception2" style="width:200px" />
             <el-input v-model="newCode.sceneName" placeholder="入口名称" style="width:200px" />
@@ -783,15 +973,65 @@ const roleText: any = { 1: '教职工', 2: '访客', 3: '租户管理员', 4: '�
 
         <el-card v-else-if="menu === 'tenants'">
           <template #header>租户（学校）管理 · 仅平台管理员可见</template>
-          <div class="msg">管理范围：创建学校、启用/停用学校；不查看具体访客业务数据。</div>
+          <div class="msg">管理范围：开通/编辑租户基本信息、创建与重置租户管理员、启停学校；不查看具体访客业务数据。</div>
           <el-table :data="tenants" border size="small" style="margin-top:12px">
             <el-table-column prop="id" label="ID" width="70" />
             <el-table-column prop="name" label="学校" />
             <el-table-column prop="code" label="编码" />
+            <el-table-column prop="domain" label="域名" />
+            <el-table-column prop="expire_at" label="到期时间" />
             <el-table-column prop="brand_color" label="品牌色" />
             <el-table-column label="状态"><template #default="{row}">{{ row.status ? '正常' : '停用' }}</template></el-table-column>
-            <el-table-column label="操作"><template #default="{row}"><el-button size="small" @click="toggleTenant(row)">{{ row.status ? '停用' : '启用' }}</el-button></template></el-table-column>
+            <el-table-column label="操作" width="220">
+              <template #default="{row}">
+                <el-button size="small" @click="editTenant(row)">编辑/管理员</el-button>
+                <el-button size="small" @click="toggleTenant(row)">{{ row.status ? '停用' : '启用' }}</el-button>
+              </template>
+            </el-table-column>
           </el-table>
+
+          <el-divider />
+          <h3>{{ tenantForm.id ? `编辑租户：${tenantForm.name}（ID ${tenantForm.id}）` : '开通新租户与租户管理员' }}</h3>
+          <el-form :model="tenantForm" label-width="110px" style="max-width:720px;margin-top:12px">
+            <el-form-item label="学校名称"><el-input v-model="tenantForm.name" placeholder="如：实验小学" /></el-form-item>
+            <el-form-item label="学校编码"><el-input v-model="tenantForm.code" :disabled="!!tenantForm.id" placeholder="如：shiyan" /></el-form-item>
+            <el-form-item label="简称"><el-input v-model="tenantForm.shortName" /></el-form-item>
+            <el-form-item label="域名"><el-input v-model="tenantForm.domain" placeholder="可选" /></el-form-item>
+            <el-form-item label="企微/钉钉 CorpId"><el-input v-model="tenantForm.wxAppid" placeholder="可选" /></el-form-item>
+            <el-form-item label="Logo 地址"><el-input v-model="tenantForm.logoUrl" placeholder="/tenant-logos/xxx.svg" /></el-form-item>
+            <el-form-item label="品牌色"><el-color-picker v-model="tenantForm.brandColor" /></el-form-item>
+            <el-form-item label="欢迎语"><el-input v-model="tenantForm.welcomeText" /></el-form-item>
+            <el-form-item label="套餐 ID"><el-input-number v-model="tenantForm.planId" :min="1" /></el-form-item>
+            <el-form-item label="到期时间"><el-input v-model="tenantForm.expireAt" placeholder="YYYY-MM-DDTHH:mm" /></el-form-item>
+            <el-form-item label="启用状态"><el-switch v-model="tenantForm.status" :active-value="1" :inactive-value="0" active-text="启用" inactive-text="停用" /></el-form-item>
+            <template v-if="!tenantForm.id">
+              <el-form-item label="管理员姓名"><el-input v-model="tenantForm.adminName" placeholder="租户管理员姓名" /></el-form-item>
+              <el-form-item label="管理员手机号"><el-input v-model="tenantForm.adminPhone" placeholder="登录用手机号" /></el-form-item>
+              <el-form-item label="管理员初始密码"><el-input v-model="tenantForm.adminPassword" type="password" show-password placeholder="至少 6 位" /></el-form-item>
+            </template>
+            <el-form-item>
+              <el-button type="primary" @click="saveTenant">{{ tenantForm.id ? '保存租户信息' : '开通租户与管理员' }}</el-button>
+              <el-button @click="resetTenantForm">重置表单</el-button>
+            </el-form-item>
+          </el-form>
+          <div v-if="tenantMsg" class="msg err">{{ tenantMsg }}</div>
+
+          <template v-if="tenantForm.id">
+            <el-divider />
+            <h3>本校租户管理员账号</h3>
+            <el-table :data="tenantAdmins" border size="small" style="margin-top:12px">
+              <el-table-column prop="id" label="ID" width="70" /><el-table-column prop="name" label="姓名" />
+              <el-table-column prop="phone" label="手机号" />
+              <el-table-column label="状态"><template #default="{row}">{{ row.status ? '启用' : '停用' }}</template></el-table-column>
+              <el-table-column label="操作" width="120"><template #default="{row}"><el-button size="small" type="warning" @click="resetTenantAdminPassword(row)">重置密码</el-button></template></el-table-column>
+            </el-table>
+            <div class="form-row">
+              <el-input v-model="tenantForm.adminName" placeholder="新增管理员姓名" style="width:160px" />
+              <el-input v-model="tenantForm.adminPhone" placeholder="手机号" style="width:160px" />
+              <el-input v-model="tenantForm.adminPassword" type="password" placeholder="初始密码（至少 6 位）" style="width:180px" />
+              <el-button type="primary" @click="addTenantAdmin">新增租户管理员</el-button>
+            </div>
+          </template>
         </el-card>
 
         <el-card v-else-if="menu === 'platform-audit'">
