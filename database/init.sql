@@ -288,3 +288,21 @@ CREATE TABLE IF NOT EXISTS platform_config (
   config_json JSON NOT NULL,
   updated_at  DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS offline_credential (
+  id            BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  tenant_id     BIGINT UNSIGNED NOT NULL,
+  device_id     VARCHAR(64) NOT NULL COMMENT '* 表示本校任意已登记核验设备',
+  nonce         VARCHAR(64) NOT NULL,
+  invitation_id BIGINT UNSIGNED NOT NULL,
+  digital_code  VARCHAR(6),
+  payload       TEXT NOT NULL,
+  signature     VARCHAR(256) NOT NULL,
+  expire_at     DATETIME(3) NOT NULL,
+  used_at       DATETIME(3) NULL,
+  status        TINYINT DEFAULT 1,
+  created_at    DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3),
+  UNIQUE KEY uk_offline_nonce (tenant_id, nonce),
+  KEY idx_offline_tenant_dev (tenant_id, device_id, status),
+  KEY idx_offline_inv (tenant_id, invitation_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
