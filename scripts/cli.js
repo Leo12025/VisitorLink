@@ -6,10 +6,10 @@
  * 端口环境变量：PORT(API, 默认 3000)、ADMIN_PORT(管理台, 默认 5173)、H5_PORT(H5, 默认 5174)
  */
 const { spawn } = require('child_process');
-const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
+const NPM = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 const COLORS = { server: '\x1b[36m', admin: '\x1b[35m', h5: '\x1b[32m', test: '\x1b[33m', db: '\x1b[34m', reset: '\x1b[0m' };
 
 function resolvePort(name, fallback) {
@@ -34,24 +34,11 @@ const CHILD_ENV = {
   H5_PORT: String(PORTS.h5),
 };
 
-/** 直接调用 Node 安装目录下的 npm-cli.js，避开 Windows 全局前缀 npm.cmd 损坏的问题 */
-function resolveNpm() {
-  const cli = path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');
-  if (fs.existsSync(cli)) return { command: process.execPath, prefixArgs: [cli] };
-  try {
-    const local = require.resolve('npm/bin/npm-cli.js');
-    return { command: process.execPath, prefixArgs: [local] };
-  } catch {}
-  return { command: process.platform === 'win32' ? 'npm.cmd' : 'npm', prefixArgs: [] };
-}
-const NPM = resolveNpm();
-function npmRun(args) { return [NPM.command, [...NPM.prefixArgs, ...args]]; }
-
-function run(command, args, { label = 'cmd', prefix = true, detached = false, shell = process.platform === 'win32', cwd = ROOT, onCreate } = {}) {
+function run(command, args, { label = 'cmd', prefix = true, detached = false, onCreate } = {}) {
   return new Promise((resolve) => {
     const child = spawn(command, args, {
-      cwd,
-      shell,
+      cwd: ROOT,
+      shell: process.platform === 'win32',
       env: CHILD_ENV,
       stdio: ['inherit', 'pipe', 'pipe'],
       detached,
@@ -83,8 +70,8 @@ function run(command, args, { label = 'cmd', prefix = true, detached = false, sh
 }
 
 async function runSequence(items) {
-  for (const [label, command, args, cwd] of items) {
-    const r = await run(command, args, { label, prefix: false, cwd });
+  for (const [label, command, args] of items) {
+    const r = await run(command, args, { label, prefix: false });
     if (r.code !== 0) {
       console.error(`\n[${label}] 执行失败（退出码 ${r.code}），已中止后续步骤`);
       process.exitCode = r.code;
@@ -98,9 +85,9 @@ async function dev() {
   console.log(`启动开发环境：server(${PORTS.api}) + admin(${PORTS.admin}) + h5(${PORTS.h5})，按 Ctrl+C 全部停止\n`);
   const children = [];
   const tasks = [
-    ['server', path.join(ROOT, 'packages', 'server'), ['run', 'dev']],
-    ['admin', path.join(ROOT, 'packages', 'admin'), ['run', 'dev']],
-    ['h5', path.join(ROOT, 'packages', 'h5'), ['run', 'dev']],
+    ['server', ['run', 'dev:server']],
+    ['admin', ['run', 'dev:admin']],
+    ['h5', ['run', 'dev:h5']],
   ];
   const stopAll = () => {
     for (const c of children) {
@@ -115,10 +102,10 @@ async function dev() {
   };
   process.on('SIGINT', () => { stopAll(); process.exit(0); });
   process.on('SIGTERM', () => { stopAll(); process.exit(0); });
-  const results = await Promise.all(tasks.map(async ([label, cwd, args]) => {
-    const [command, finalArgs] = npmRun(args);
-    const useShell = command !== process.execPath && process.platform === 'win32';
-    const r = await run(command, finalArgs, { label, prefix: true, detached: true, shell: useShell, cwd, onCreate: (c) => children.push(c) });
+  // Windows 下不分离进程组，确保 npm 子进程日志正常回显；停止时由 taskkill /T 清理整棵进程树
+  const detached = process.platform !== 'win32';
+  const results = await Promise.all(tasks.map(async ([label, args]) => {
+    const r = await run(NPM, args, { label, prefix: true, detached, onCreate: (c) => children.push(c) });
     return { label, code: r.code };
   }));
   const failed = results.filter((r) => r.code !== 0);
@@ -130,9 +117,9 @@ async function dev() {
 }
 
 const BUILD = [
-  ['server', ...npmRun(['run', 'build']), path.join(ROOT, 'packages', 'server')],
-  ['admin', ...npmRun(['run', 'build']), path.join(ROOT, 'packages', 'admin')],
-  ['h5', ...npmRun(['run', 'build']), path.join(ROOT, 'packages', 'h5')],
+  ['server', NPM, ['run', 'build:server']],
+  ['admin', NPM, ['run', 'build:admin']],
+  ['h5', NPM, ['run', 'build:h5']],
 ];
 const TEST = [
   ['test', process.execPath, ['scripts/smoke.js']],
@@ -142,8 +129,8 @@ const TEST = [
   ['test', process.execPath, ['scripts/offline-storage-test.js']],
 ];
 const DB = [
-  ['db', ...npmRun(['run', 'db:migrate'])],
-  ['db', ...npmRun(['run', 'db:seed'])],
+  ['db', NPM, ['run', 'db:migrate']],
+  ['db', NPM, ['run', 'db:seed']],
 ];
 
 const HELP = `访客通一键脚本

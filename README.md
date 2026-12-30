@@ -57,8 +57,6 @@ PORT=3100 ADMIN_PORT=5273 H5_PORT=5274 npm run dev
 
 也可单独运行：`npm run db:migrate`、`npm run db:seed`、`npm run dev:server`、`npm run dev:admin`、`npm run dev:h5`、`npm run build:server / build:admin / build:h5`，或直接 `node scripts/cli.js dev|build|test|db|check`。
 
-`scripts/cli.js` 直接调用当前 Node 安装目录下的 `npm-cli.js` 并在各 workspace 内执行，不依赖 Windows 全局 `npm.cmd`。若终端本身报 `Cannot find module ...\AppData\Roaming\npm\node_modules\npm\bin\npm-cli.js`，说明该终端的全局 npm 前缀指向了不存在的目录；可执行 `node scripts/cli.js dev|build` 绕过，或运行 `"C:\Program Files\nodejs\node.exe" "C:\Program Files\nodejs\node_modules\npm\bin\npm-cli.js" config set prefix "C:\Program Files\nodejs"` 后重开终端。
-
 数据库文件只有 `database/init.sql`（最终结构，可重复执行）与 `database/seed.sql`（本地演示数据，仅执行一次）。两个文件均声明 `SET NAMES utf8mb4`，应用连接池也固定使用 `utf8mb4`。
 
 H5 为当前主推端，浏览器直接打开即可验证访客、邀约、管理、核验终端（`#/verify`）全部流程，无需微信开发者工具。小程序暂缓，保留 `packages/miniprogram` 历史代码。
