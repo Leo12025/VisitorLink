@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { db } from '../common/db';
-import { JwtGuard, Roles, RolesGuard } from '../common/guards';
+import { JwtGuard } from '../common/guards';
+import { PermissionGuard, RequirePermission, getEffectivePermissions } from '../common/permissions';
 import { bizError } from '../common/response';
 import { digitalCode, hmacHex, randomToken } from '../common/crypto';
 import { audit } from '../common/audit.service';
@@ -10,7 +11,7 @@ import { config } from '../config';
 const STATUS = { READY: 2, ACTIVE: 3, DONE: 4, CANCELLED: 5, REJECTED: 6 };
 
 @Controller('api/v1')
-@UseGuards(JwtGuard, RolesGuard)
+@UseGuards(JwtGuard, PermissionGuard)
 export class PassController {
   /** 获取动态凭证：仅邀约人/访客本人/管理员/门岗 */
   @Get('passes/current')
@@ -36,38 +37,39 @@ export class PassController {
 
   /** 核心核验：二维码/数字码 + 租户 + 设备 + 时效 + 状态 + 时段 + 区域 + 黑名单 + 防暴破 */
   @Post('device/verify')
-  @Roles(3, 4) // 仅管理员/门岗可核验
+  @RequirePermission('pass.verify')
   async verify(@Req() req: any, @Body() body: any) {
     const tenantId = req.user.tenantId;
     const deviceId = String(body.deviceId || '');
-    if (!deviceId) return { pass: false, reason: '缺少核验设备 ID' };
+    if (!deviceId) return { pass: false, reason: '缺少核验设备 ID', appointment: null };
 
     // 设备存在性与归属校验
     const dev: any[] = await db.query('SELECT * FROM device WHERE tenant_id = :tenantId AND id = :dev AND status = 1', { dev: deviceId });
-    if (!dev.length) return { pass: false, reason: '核验设备未登记或已停用' };
+    if (!dev.length) return { pass: false, reason: '核验设备未登记或已停用', appointment: null };
 
     // 数字码防暴破：按 租户+设备 计数，失败 5 次锁定 15 分钟
     const clientKey = `dev:${deviceId}`;
     const locked = await this.checkLock(tenantId, clientKey);
-    if (locked) return { pass: false, reason: `失败次数过多，请 ${locked} 分钟后重试` };
+    if (locked) return { pass: false, reason: `失败次数过多，请 ${locked} 分钟后重试`, appointment: null };
 
     const isDigital = body.method === 2;
     const key = isDigital ? `digital:${tenantId}:${body.digitalCode}` : `pass:${tenantId}:${body.token}`;
     const rec = await (await getPassStore()).get(key);
     if (isDigital && !rec) await this.recordFailure(tenantId, clientKey);
 
-    if (!rec) return { pass: false, reason: '凭证无效或已过期' };
+    if (!rec) return { pass: false, reason: '凭证无效或已过期', appointment: null };
 
     const invRows: any[] = await db.query('SELECT * FROM invitation WHERE tenant_id = :tenantId AND id = :id', { id: rec.invitationId });
-    if (!invRows.length) { if (isDigital) await this.recordFailure(tenantId, clientKey); return { pass: false, reason: '邀约不存在' }; }
+    if (!invRows.length) { if (isDigital) await this.recordFailure(tenantId, clientKey); return { pass: false, reason: '邀约不存在', appointment: null }; }
     const inv = invRows[0];
-    if (![STATUS.READY, STATUS.ACTIVE].includes(inv.status)) { if (isDigital) await this.recordFailure(tenantId, clientKey); return { pass: false, reason: '邀约未生效或已结束' }; }
+    const appointment = await this.appointmentOf(inv, dev[0]);
+    if (![STATUS.READY, STATUS.ACTIVE].includes(inv.status)) { if (isDigital) await this.recordFailure(tenantId, clientKey); return { pass: false, reason: '邀约未生效或已结束', appointment }; }
 
     // 时段校验：DATETIME 以 +08:00 解析，避免服务器时区偏差
     const now = Date.now();
     const start = new Date(String(inv.start_time).replace(' ', 'T') + '+08:00').getTime();
     const end = new Date(String(inv.end_time).replace(' ', 'T') + '+08:00').getTime();
-    if (now < start || now > end) { if (isDigital) await this.recordFailure(tenantId, clientKey); return { pass: false, reason: '不在预约时段' }; }
+    if (now < start || now > end) { if (isDigital) await this.recordFailure(tenantId, clientKey); return { pass: false, reason: '不在预约时段', appointment }; }
 
     // 区域权限：设备区域需在邀约授权区域内（支持同区域或授权区域的子区域）
     if (inv.area_id && dev[0].area_id && inv.area_id !== dev[0].area_id) {
@@ -75,7 +77,7 @@ export class PassController {
         'SELECT id FROM area WHERE tenant_id = :tenantId AND id = :devArea AND (parent_id = :invArea OR id = :invArea)',
         { devArea: dev[0].area_id, invArea: inv.area_id }
       );
-      if (!allowed.length) { if (isDigital) await this.recordFailure(tenantId, clientKey); return { pass: false, reason: '区域无权通行' }; }
+      if (!allowed.length) { if (isDigital) await this.recordFailure(tenantId, clientKey); return { pass: false, reason: '区域无权通行', appointment }; }
     }
 
     const phoneHash = hmacHex(config.jwtSecret, inv.visitor_phone || '');
@@ -85,7 +87,7 @@ export class PassController {
     );
     if (black.length) {
       await audit(tenantId, req.user.userId, 'verify.blocked', String(inv.id), { deviceId, method: body.method || 1 });
-      return { pass: false, reason: '禁止通行', alert: true };
+      return { pass: false, reason: '禁止通行', alert: true, appointment };
     }
 
     // 成功：清除失败计数；数字码与离线码用后即焚
@@ -97,7 +99,7 @@ export class PassController {
       { pid: rec.personId, iid: inv.id, dev: deviceId, method: body.method || 1 }
     );
     return { pass: true, personName: inv.visitor_name, isMinor: !!inv.is_minor, direction: 1,
-      openCommand: null, note: '本期人工放行，开闸接口已预留' };
+      openCommand: null, note: '本期人工放行，开闸接口已预留', appointment };
   }
 
   @Post('passes/offline')
@@ -115,8 +117,36 @@ export class PassController {
     return { token: code, expireAt, oneTime: true };
   }
 
+  /** 组装门岗核验页展示的预约信息 */
+  private async appointmentOf(inv: any, dev?: any) {
+    const areaRows = inv.area_id
+      ? await db.query<any[]>('SELECT name FROM area WHERE tenant_id = :tenantId AND id = :id', { id: inv.area_id })
+      : [];
+    const inviterRows = inv.inviter_id
+      ? await db.query<any[]>('SELECT name, phone FROM person WHERE tenant_id = :tenantId AND id = :id', { id: inv.inviter_id })
+      : [];
+    return {
+      code: inv.code,
+      visitorName: inv.visitor_name,
+      visitorPhone: inv.visitor_phone,
+      reason: inv.reason,
+      startTime: inv.start_time,
+      endTime: inv.end_time,
+      areaId: inv.area_id,
+      areaName: areaRows[0]?.name || (dev?.area_id ? `区域 ${dev.area_id}` : '未指定'),
+      deviceName: dev?.name || '',
+      inviterName: inviterRows[0]?.name || '',
+      inviterPhone: inviterRows[0]?.phone || '',
+      isMinor: !!inv.is_minor,
+      source: inv.source,
+      needApproval: !!inv.need_approval,
+      status: inv.status,
+    };
+  }
+
   private async canAccess(req: any, inv: any): Promise<boolean> {
-    if (req.user.role === 3 || req.user.role === 4) return true;
+    const perms = await getEffectivePermissions(Number(req.user.tenantId), Number(req.user.role), Number(req.user.userId || 0));
+    if (perms.has('invite.proxy') || perms.has('pass.verify')) return true;
     if (inv.inviter_id === req.user.userId || inv.visitor_id === req.user.userId) return true;
     const me: any[] = await db.query('SELECT phone FROM person WHERE tenant_id = :tenantId AND id = :uid', { uid: req.user.userId });
     return !!me[0] && me[0].phone === inv.visitor_phone;

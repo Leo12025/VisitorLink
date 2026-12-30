@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { db } from '../common/db';
-import { JwtGuard, Roles, RolesGuard } from '../common/guards';
+import { JwtGuard } from '../common/guards';
+import { PermissionGuard, RequirePermission, getEffectivePermissions } from '../common/permissions';
 import { bizError } from '../common/response';
 import { hmac, randomSecret } from '../common/crypto';
 import { getGateway } from '../channels/channel.gateway';
@@ -12,10 +13,10 @@ import { notify } from '../common/notification.service';
 const STATUS = { DRAFT: 0, PENDING: 1, READY: 2, ACTIVE: 3, DONE: 4, CANCELLED: 5, REJECTED: 6 };
 
 @Controller('api/v1')
-@UseGuards(JwtGuard, RolesGuard)
+@UseGuards(JwtGuard, PermissionGuard)
 export class InvitationController {
   @Post('invitations')
-  @Roles(1, 3)
+  @RequirePermission('invite.create', 'invite.proxy')
   async create(@Req() req: any, @Body() body: any) {
     const code = 'INV' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 6).toUpperCase();
     const now = new Date();
@@ -48,11 +49,14 @@ export class InvitationController {
         'INSERT INTO approval (tenant_id, invitation_id, level, approver_id, result) VALUES (:tenantId, :invId, 1, :approver, 0)',
         { invId: inv.id, approver: req.user.role === 3 ? 0 : req.user.userId }
       );
-      // 特殊申请追加园区/管理员级审批
+      // 特殊申请追加本级租户管理员级审批（动态取本校管理员，避免固定 ID 指向他校）
       if (ruleResult.isSpecial) {
+        const admins: any[] = await db.query(
+          'SELECT id FROM person WHERE tenant_id = :tenantId AND role = 3 AND status = 1 ORDER BY id LIMIT 1', {}
+        );
         await db.execute(
           'INSERT INTO approval (tenant_id, invitation_id, level, approver_id, result) VALUES (:tenantId, :invId, 2, :approver, 0)',
-          { invId: inv.id, approver: 1 }
+          { invId: inv.id, approver: admins[0]?.id || req.user.userId }
         );
       }
       // 渠道审批待办（按租户已配置渠道推送）
@@ -87,9 +91,10 @@ export class InvitationController {
     return db.query('SELECT * FROM invitation WHERE tenant_id = :tenantId AND visitor_phone = :phone ORDER BY created_at DESC LIMIT 100', { phone: person[0]?.phone });
   }
 
-  /** 判断当前用户是否可操作该邀约：邀约人本人 / 管理员 / 门岗，或访客本人（仅本人邀约） */
+  /** 判断当前用户是否可操作该邀约：具备全校查看/核验权限者，或邀约人/访客本人 */
   private async canAccess(req: any, inv: any): Promise<boolean> {
-    if (req.user.role === 3 || req.user.role === 4) return true;
+    const perms = await getEffectivePermissions(Number(req.user.tenantId), Number(req.user.role), Number(req.user.userId || 0));
+    if (perms.has('invite.proxy') || perms.has('pass.verify')) return true;
     if (inv.inviter_id === req.user.userId) return true;
     if (inv.visitor_id === req.user.userId) return true;
     const me: any[] = await db.query('SELECT phone FROM person WHERE tenant_id = :tenantId AND id = :uid', { uid: req.user.userId });
@@ -109,7 +114,7 @@ export class InvitationController {
 
   /** 单次邀约专属码：仅邀约人/管理员可生成 */
   @Get('invitations/:id/dedicated-code')
-  @Roles(1, 3)
+  @RequirePermission('invite.create', 'invite.proxy')
   async dedicatedCode(@Req() req: any, @Param('id') id: string) {
     const rows: any[] = await db.query('SELECT * FROM invitation WHERE tenant_id = :tenantId AND id = :id', { id });
     if (!rows.length) bizError('邀约不存在', 40400);
@@ -122,7 +127,7 @@ export class InvitationController {
   }
 
   @Post('invitations/:id/dedicated-code/reset')
-  @Roles(1, 3)
+  @RequirePermission('invite.create', 'invite.proxy')
   async resetDedicated(@Req() req: any, @Param('id') id: string) {
     const rows: any[] = await db.query('SELECT inviter_id, visitor_id, visitor_phone FROM invitation WHERE tenant_id = :tenantId AND id = :id', { id });
     if (!rows.length) bizError('邀约不存在', 40400);

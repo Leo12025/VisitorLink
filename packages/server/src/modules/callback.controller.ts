@@ -1,6 +1,7 @@
 import { Body, Controller, Headers, Param, Post, UnauthorizedException } from '@nestjs/common';
 import { db } from '../common/db';
 import { bizError } from '../common/response';
+import { advanceApproval, rejectApproval } from '../common/approval-flow';
 
 /**
  * 渠道审批回调：独立免 JWT 入口，使用渠道 callback_secret 做 HMAC 验签。
@@ -51,10 +52,8 @@ export class CallbackController {
       [pass ? 1 : 2, rows[0].id]
     );
     if (!upd.affectedRows) return { ok: true, ignored: true };
-    await db.platformExecute(
-      'UPDATE invitation SET status = ? WHERE id = ? AND tenant_id = ? AND status = 1',
-      [pass ? 2 : 6, rows[0].invitation_id, credRows[0].tenant_id]
-    );
+    if (pass) await advanceApproval(credRows[0].tenant_id, rows[0].invitation_id);
+    else await rejectApproval(credRows[0].tenant_id, rows[0].invitation_id);
     return { ok: true };
   }
 }

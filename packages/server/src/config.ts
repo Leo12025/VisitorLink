@@ -30,6 +30,7 @@ export const config = {
   },
   redisEnabled: process.env.REDIS_ENABLED === 'true',
   redisUrl: process.env.REDIS_URL || 'redis://127.0.0.1:6379',
+  publicBaseUrl: process.env.PUBLIC_BASE_URL || '',
   passTtlSec: 60,
   // 数字码防暴破：同一租户+客户端 5 次失败锁定 15 分钟
   verify: { maxFailures: 5, lockMinutes: 15 },

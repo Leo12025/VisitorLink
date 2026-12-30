@@ -1,7 +1,9 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import * as bcrypt from 'bcryptjs';
+import QRCode from 'qrcode';
 import { db } from '../common/db';
-import { JwtGuard, RolesGuard, Roles } from '../common/guards';
+import { JwtGuard } from '../common/guards';
+import { PermissionGuard, RequirePermission, PERMISSION_CATALOG, ROLE_DEFAULT_PERMISSIONS, ensureTenantPermissions, getEffectivePermissions } from '../common/permissions';
 import { bizError } from '../common/response';
 import { encrypt, hmacHex, randomSecret, encodeScene } from '../common/crypto';
 import { audit } from '../common/audit.service';
@@ -9,8 +11,7 @@ import { config } from '../config';
 import { getGateway, saveCredential } from '../channels/channel.gateway';
 
 @Controller('api/v1/admin')
-@UseGuards(JwtGuard, RolesGuard)
-@Roles(3) // 管理接口默认仅租户管理员（role=3）；门岗只读台账见对应方法覆盖
+@UseGuards(JwtGuard, PermissionGuard)
 export class AdminController {
   private normalizeRole(value: any) {
     const role = Number(value);
@@ -84,7 +85,75 @@ export class AdminController {
     };
   }
 
+  private async setRolePermissions(tenantId: number, role: number, codes: string[]) {
+    await ensureTenantPermissions(tenantId);
+    const valid: Set<string> = new Set<string>(PERMISSION_CATALOG.map((p) => String(p.code)));
+    const clean = Array.from(new Set((codes || []).filter((c) => valid.has(c))));
+    await db.execute('DELETE FROM permission_grant WHERE tenant_id = :tenantId AND target_type = 1 AND target_id = :role', { role });
+    for (const code of clean) {
+      await db.execute(
+        'INSERT INTO permission_grant (tenant_id, target_type, target_id, permission_code, enabled) VALUES (:tenantId, 1, :role, :code, 1)',
+        { role, code },
+      );
+    }
+    return clean;
+  }
+
+  private async setPersonPermissions(tenantId: number, personId: number, codes: string[]) {
+    await ensureTenantPermissions(tenantId);
+    const valid: string[] = PERMISSION_CATALOG.map((p) => String(p.code));
+    const granted = new Set((codes || []).filter((c) => valid.includes(c)));
+    await db.execute('DELETE FROM permission_grant WHERE tenant_id = :tenantId AND target_type = 2 AND target_id = :pid', { pid: personId });
+    for (const code of valid) {
+      await db.execute(
+        'INSERT INTO permission_grant (tenant_id, target_type, target_id, permission_code, enabled) VALUES (:tenantId, 2, :pid, :code, :enabled)',
+        { pid: personId, code, enabled: granted.has(code) ? 1 : 0 },
+      );
+    }
+    return Array.from(granted);
+  }
+
+  @Get('my-permissions')
+  async myPermissions(@Req() req: any) {
+    return Array.from(await getEffectivePermissions(Number(req.user.tenantId), Number(req.user.role), Number(req.user.userId || 0)));
+  }
+
+  @Get('permissions')
+  @RequirePermission('person.manage')
+  async getPermissions(@Req() req: any) {
+    const tenantId = Number(req.user.tenantId);
+    await ensureTenantPermissions(tenantId);
+    const grants = await db.query('SELECT target_type, target_id, permission_code, enabled FROM permission_grant WHERE tenant_id = :tenantId ORDER BY target_type, target_id, permission_code', {});
+    return { catalog: PERMISSION_CATALOG, roleDefaults: ROLE_DEFAULT_PERMISSIONS, grants };
+  }
+
+  @Put('permissions/roles/:role')
+  @RequirePermission('person.manage')
+  async updateRolePermissions(@Req() req: any, @Param('role') role: string, @Body() body: any) {
+    const r = Number(role);
+    if (![1, 3, 4].includes(r)) bizError('仅支持配置教职工、租户管理员、门岗的角色权限', 40001);
+    const permissions = await this.setRolePermissions(Number(req.user.tenantId), r, body.permissions);
+    await audit(req.user.tenantId, req.user.userId, 'permission.role.update', role, { permissions });
+    return { ok: true, permissions };
+  }
+
+  @Put('permissions/persons/:id')
+  @RequirePermission('person.manage')
+  async updatePersonPermissions(@Req() req: any, @Param('id') id: string, @Body() body: any) {
+    await this.getPerson(id);
+    const permissions = await this.setPersonPermissions(Number(req.user.tenantId), Number(id), body.permissions);
+    await audit(req.user.tenantId, req.user.userId, 'permission.person.update', id, { permissions });
+    return { ok: true, permissions };
+  }
+
+  @Get('verify-devices')
+  @RequirePermission('pass.verify')
+  async verifyDevices() {
+    return db.query('SELECT id, name, area_id, status FROM device WHERE tenant_id = :tenantId AND status = 1 ORDER BY id', {});
+  }
+
   @Get('entry-codes')
+  @RequirePermission('tenant.config')
   async codes() {
     const rows: any[] = await db.query('SELECT * FROM entry_code WHERE tenant_id = :tenantId ORDER BY code_type, scene_id', {});
     const tenant: any[] = await db.query('SELECT code FROM tenant WHERE id = :tenantId', {});
@@ -96,7 +165,27 @@ export class AdminController {
     }));
   }
 
+  /** 生成静态入口码的可打印二维码（H5 入口链接） */
+  @Get('entry-codes/:id/qrcode')
+  @RequirePermission('tenant.config')
+  async entryCodeQrcode(@Req() req: any, @Param('id') id: string) {
+    const rows: any[] = await db.query('SELECT * FROM entry_code WHERE tenant_id = :tenantId AND id = :id LIMIT 1', { id });
+    if (!rows.length) bizError('入口码不存在', 40400);
+    const r = rows[0];
+    const tenant: any[] = await db.query('SELECT code FROM tenant WHERE id = :tenantId', {});
+    const scene = encodeScene(`${r.code_type === 1 ? 'invite' : 'visitor'}:${r.tenant_id}:${r.scene_id}`, r.secret);
+    const origin = config.publicBaseUrl || req.headers.origin || `${req.protocol}://${req.get('host')}`;
+    const url = `${origin.replace(/\/$/, '')}/#/visitor/entry?scene=${encodeURIComponent(scene)}`;
+    const qrDataUrl = await QRCode.toDataURL(url, { width: 320, margin: 2, color: { dark: '#16324f', light: '#ffffff' } });
+    return {
+      id: r.id, codeType: r.code_type, sceneId: r.scene_id, sceneName: r.scene_name,
+      tenantCode: tenant[0]?.code, scene, url, qrDataUrl,
+      filename: `${tenant[0]?.code || 'tenant'}-${r.scene_id}.png`,
+    };
+  }
+
   @Post('entry-codes')
+  @RequirePermission('tenant.config')
   async addCode(@Req() req: any, @Body() body: any) {
     if (!body.sceneId || !body.sceneName) bizError('sceneId 与名称必填');
     await db.execute(
@@ -108,6 +197,7 @@ export class AdminController {
   }
 
   @Post('entry-codes/:id/reset')
+  @RequirePermission('tenant.config')
   async resetCode(@Req() req: any, @Param('id') id: string) {
     await db.execute('UPDATE entry_code SET secret = UUID(), reset_at = NOW() WHERE tenant_id = :tenantId AND id = :id', { id });
     await audit(req.user.tenantId, req.user.userId, 'entry_code.reset', id);
@@ -115,6 +205,7 @@ export class AdminController {
   }
 
   @Put('channels')
+  @RequirePermission('tenant.config')
   async channels(@Req() req: any, @Body() body: any) {
     await saveCredential(req.user.tenantId, body.channelType, body);
     await audit(req.user.tenantId, req.user.userId, 'channel.config', body.channelType, {
@@ -124,6 +215,7 @@ export class AdminController {
   }
 
   @Post('channels/test')
+  @RequirePermission('tenant.config')
   async testChannel(@Req() req: any, @Body() body: any) {
     const type = body.channelType || 'dingtalk';
     const result = await getGateway(type).testConnection(req.user.tenantId);
@@ -132,6 +224,7 @@ export class AdminController {
   }
 
   @Get('channels')
+  @RequirePermission('tenant.config')
   async listChannels() {
     const rows: any[] = await db.query(
       'SELECT id, channel_type, corp_id, app_key, agent_id, approval_process_code, approval_template_id, approval_enabled, notify_enabled, enabled FROM channel_credential WHERE tenant_id = :tenantId',
@@ -141,6 +234,7 @@ export class AdminController {
   }
 
   @Put('rules')
+  @RequirePermission('tenant.config')
   async rules(@Req() req: any, @Body() body: any) {
     // 同时接受 camelCase 与 snake_case，避免前后端字段命名不一致导致 NULL/500
     const pick = (camel: string, snake: string, fallback: any) =>
@@ -162,12 +256,14 @@ export class AdminController {
   }
 
   @Get('rules')
+  @RequirePermission('tenant.config')
   async getRules() {
     const rows: any[] = await db.query('SELECT * FROM rule WHERE tenant_id = :tenantId AND scope = "tenant"', {});
     return rows[0] || null;
   }
 
   @Get('persons')
+  @RequirePermission('person.manage')
   async persons() {
     return db.query(
       'SELECT id, name, phone, role, is_minor, status, created_at FROM person WHERE tenant_id = :tenantId ORDER BY id LIMIT 200',
@@ -176,6 +272,7 @@ export class AdminController {
   }
 
   @Post('persons')
+  @RequirePermission('person.manage')
   async createPerson(@Req() req: any, @Body() body: any) {
     const name = String(body.name || '').trim();
     const phone = String(body.phone || '').trim();
@@ -191,10 +288,12 @@ export class AdminController {
       { name, phone, role, status, passwordHash }
     );
     await audit(req.user.tenantId, req.user.userId, 'person.create', String(result.insertId), { role, phone, status });
+    if (Array.isArray(body.permissions)) await this.setPersonPermissions(Number(req.user.tenantId), Number(result.insertId), body.permissions);
     return { id: Number(result.insertId) };
   }
 
   @Put('persons/:id')
+  @RequirePermission('person.manage')
   async updatePerson(@Req() req: any, @Param('id') id: string, @Body() body: any) {
     const target = await this.getPerson(id);
     const role = body.role !== undefined ? this.normalizeRole(body.role) : Number(target.role);
@@ -209,10 +308,12 @@ export class AdminController {
       { name, phone, role, status, id }
     );
     await audit(req.user.tenantId, req.user.userId, 'person.update', id, { role, status, name, phone });
+    if (Array.isArray(body.permissions)) await this.setPersonPermissions(Number(req.user.tenantId), Number(id), body.permissions);
     return { ok: true };
   }
 
   @Post('persons/:id/status')
+  @RequirePermission('person.manage')
   async setPersonStatus(@Req() req: any, @Param('id') id: string, @Body() body: any) {
     const target = await this.getPerson(id);
     this.assertNotSelf(req, target);
@@ -223,6 +324,7 @@ export class AdminController {
   }
 
   @Post('persons/:id/reset-password')
+  @RequirePermission('person.manage')
   async resetPersonPassword(@Req() req: any, @Param('id') id: string, @Body() body: any) {
     await this.getPerson(id);
     const passwordHash = await bcrypt.hash(this.normalizePassword(body.password), 10);
@@ -232,11 +334,13 @@ export class AdminController {
   }
 
   @Get('branding')
+  @RequirePermission('tenant.config')
   async branding() {
     return this.currentBranding();
   }
 
   @Put('branding')
+  @RequirePermission('tenant.config')
   async updateBranding(@Req() req: any, @Body() body: any) {
     const current = await this.currentBranding();
     const logoUrl = body.logoUrl !== undefined
@@ -257,23 +361,26 @@ export class AdminController {
   }
 
   @Get('areas')
+  @RequirePermission('tenant.config')
   async areas() {
     return db.query('SELECT * FROM area WHERE tenant_id = :tenantId', {});
   }
 
   @Get('invitations')
+  @RequirePermission('invite.proxy')
   async invitations(@Query() q: any) {
     const rows: any[] = await db.query('SELECT * FROM invitation WHERE tenant_id = :tenantId ORDER BY created_at DESC LIMIT 200', {});
     return q.status ? rows.filter((r) => r.status === Number(q.status)) : rows;
   }
 
   @Get('logs')
-  @Roles(3, 4) // 门岗可只读通行台账
+  @RequirePermission('log.query')
   async logs() {
     return db.query('SELECT * FROM access_log WHERE tenant_id = :tenantId ORDER BY created_at DESC LIMIT 200', {});
   }
 
   @Get('dashboard')
+  @RequirePermission('invite.proxy')
   async dashboard() {
     const [total, today, passed, pending, denied, blacklist, feedback, scans, trend] = await Promise.all([
       db.query<any[]>('SELECT COUNT(*) AS c FROM invitation WHERE tenant_id = :tenantId', {}),
@@ -305,6 +412,7 @@ export class AdminController {
   }
 
   @Get('operation-logs')
+  @RequirePermission('tenant.config')
   async operationLogs(@Query('action') action?: string) {
     const rows: any[] = await db.query(
       'SELECT id, actor_id, action, target, detail, created_at FROM operation_log WHERE tenant_id = :tenantId ORDER BY created_at DESC LIMIT 200',
@@ -314,6 +422,7 @@ export class AdminController {
   }
 
   @Get('blacklist')
+  @RequirePermission('tenant.config')
   async blacklist() {
     return db.query(
       'SELECT id, person_id, phone_hash, reason, created_at FROM blacklist WHERE tenant_id = :tenantId ORDER BY created_at DESC LIMIT 200',
@@ -322,6 +431,7 @@ export class AdminController {
   }
 
   @Post('blacklist')
+  @RequirePermission('tenant.config')
   async addBlacklist(@Req() req: any, @Body() body: any) {
     const phone = String(body.phone || '').trim();
     const personId = body.personId || body.person_id || null;
@@ -336,6 +446,7 @@ export class AdminController {
   }
 
   @Delete('blacklist/:id')
+  @RequirePermission('tenant.config')
   async removeBlacklist(@Req() req: any, @Param('id') id: string) {
     await db.execute('DELETE FROM blacklist WHERE tenant_id = :tenantId AND id = :id', { id });
     await audit(req.user.tenantId, req.user.userId, 'blacklist.remove', id);
@@ -343,11 +454,13 @@ export class AdminController {
   }
 
   @Get('notification-templates')
+  @RequirePermission('tenant.config')
   async templates() {
     return db.query('SELECT id, channel_type, code, content, enabled FROM notification_template WHERE tenant_id = :tenantId ORDER BY channel_type, code', {});
   }
 
   @Put('notification-templates')
+  @RequirePermission('tenant.config')
   async saveTemplate(@Req() req: any, @Body() body: any) {
     const channelType = body.channelType || body.channel_type || 'all';
     if (!body.code || !body.content) bizError('code 与 content 必填');
@@ -362,6 +475,7 @@ export class AdminController {
   }
 
   @Post('notification-templates/:id/toggle')
+  @RequirePermission('tenant.config')
   async toggleTemplate(@Req() req: any, @Param('id') id: string) {
     const rows: any[] = await db.query('SELECT id, enabled FROM notification_template WHERE tenant_id = :tenantId AND id = :id', { id });
     if (!rows.length) bizError('模板不存在', 40400);
@@ -372,6 +486,7 @@ export class AdminController {
   }
 
   @Get('open-api-credentials')
+  @RequirePermission('tenant.config')
   async openCredentials() {
     return db.query(
       'SELECT id, app_key, enabled, last_used_at, created_at FROM open_api_credential WHERE tenant_id = :tenantId ORDER BY created_at DESC',
@@ -380,6 +495,7 @@ export class AdminController {
   }
 
   @Post('open-api-credentials')
+  @RequirePermission('tenant.config')
   async createOpenCredential(@Req() req: any) {
     const appKey = `vl_${randomSecret(8)}`;
     const appSecret = randomSecret(24);
@@ -392,6 +508,7 @@ export class AdminController {
   }
 
   @Post('open-api-credentials/:id/reset')
+  @RequirePermission('tenant.config')
   async resetOpenCredential(@Req() req: any, @Param('id') id: string) {
     const rows: any[] = await db.query('SELECT id FROM open_api_credential WHERE tenant_id = :tenantId AND id = :id', { id });
     if (!rows.length) bizError('开放接口密钥不存在', 40400);
@@ -405,6 +522,7 @@ export class AdminController {
   }
 
   @Put('open-api-credentials/:id/status')
+  @RequirePermission('tenant.config')
   async toggleOpenCredential(@Req() req: any, @Param('id') id: string, @Body() body: any) {
     await db.execute('UPDATE open_api_credential SET enabled = :enabled WHERE tenant_id = :tenantId AND id = :id', { id, enabled: body.enabled ? 1 : 0 });
     await audit(req.user.tenantId, req.user.userId, 'open_api_credential.status', id, { enabled: !!body.enabled });
