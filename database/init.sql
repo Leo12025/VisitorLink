@@ -255,3 +255,28 @@ CREATE TABLE IF NOT EXISTS feedback (
   created_at    DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3),
   KEY idx_tenant_inv (tenant_id, invitation_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS permission (
+  code          VARCHAR(64) PRIMARY KEY,
+  name          VARCHAR(64) NOT NULL,
+  description   VARCHAR(255)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS permission_grant (
+  id              BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  tenant_id       BIGINT UNSIGNED NOT NULL,
+  target_type     TINYINT NOT NULL COMMENT '1=角色默认权限 2=人员单独授权',
+  target_id       BIGINT UNSIGNED NOT NULL,
+  permission_code VARCHAR(64) NOT NULL,
+  enabled         TINYINT DEFAULT 1,
+  UNIQUE KEY uk_grant (tenant_id, target_type, target_id, permission_code),
+  KEY idx_grant_target (tenant_id, target_type, target_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS visitor_code (
+  tenant_id BIGINT UNSIGNED NOT NULL,
+  phone     VARCHAR(20) NOT NULL,
+  code      VARCHAR(6) NOT NULL,
+  expire_at DATETIME(3) NOT NULL,
+  PRIMARY KEY (tenant_id, phone)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

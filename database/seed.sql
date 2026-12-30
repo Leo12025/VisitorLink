@@ -52,3 +52,23 @@ INSERT INTO notification_template (tenant_id, channel_type, code, content, enabl
  (2, 'all', 'guardian_required', '{{guardianName}} 您好，{{visitorName}} 的访客登记需要您确认，验证码 {{code}}。', 1),
  (2, 'all', 'guardian_confirmed', '{{guardianName}} 您好，{{visitorName}} 的访客登记已确认。', 1),
  (2, 'all', 'checkout_done', '{{visitorName}} 已完成签离，感谢配合。', 1);
+
+-- 权限目录与角色默认授权（可按租户/人员单独调整）
+INSERT INTO permission (code, name, description) VALUES
+ ('invite.create', '发起邀约', '创建、撤销本人邀约并获取专属码'),
+ ('invite.proxy', '代发邀约', '代发邀约并查看全校邀约与看板'),
+ ('invite.approve', '审批邀约', '处理审批待办（不可审批本人发起的邀约）'),
+ ('pass.verify', '核验通行', '门岗扫码 / 6 位数字码核验与设备查看'),
+ ('log.query', '通行台账', '查看本校通行台账'),
+ ('person.manage', '人员与权限', '管理本校人员账号、角色与权限授权'),
+ ('tenant.config', '本校配置', '品牌、规则、码物料、渠道、黑名单、通知、开放接口与审计');
+
+INSERT INTO permission_grant (tenant_id, target_type, target_id, permission_code, enabled) VALUES
+ (1, 1, 1, 'invite.create', 1),
+ (1, 1, 3, 'invite.create', 1), (1, 1, 3, 'invite.proxy', 1), (1, 1, 3, 'invite.approve', 1),
+ (1, 1, 3, 'pass.verify', 1), (1, 1, 3, 'log.query', 1), (1, 1, 3, 'person.manage', 1), (1, 1, 3, 'tenant.config', 1),
+ (1, 1, 4, 'invite.approve', 1), (1, 1, 4, 'pass.verify', 1), (1, 1, 4, 'log.query', 1),
+ (2, 1, 1, 'invite.create', 1),
+ (2, 1, 3, 'invite.create', 1), (2, 1, 3, 'invite.proxy', 1), (2, 1, 3, 'invite.approve', 1),
+ (2, 1, 3, 'pass.verify', 1), (2, 1, 3, 'log.query', 1), (2, 1, 3, 'person.manage', 1), (2, 1, 3, 'tenant.config', 1),
+ (2, 1, 4, 'invite.approve', 1), (2, 1, 4, 'pass.verify', 1), (2, 1, 4, 'log.query', 1);
