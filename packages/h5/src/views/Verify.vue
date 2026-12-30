@@ -3,6 +3,7 @@ import { ref, onMounted, onUnmounted, computed } from 'vue';
 import { Html5Qrcode } from 'html5-qrcode';
 import api from '../api';
 import {
+  initOfflineStorage, offlineStorageMode,
   loadPackage, savePackage, loadQueue, clearQueue, queueLog,
   verifyOffline, decodeOfflineToken, type OfflinePackage,
 } from '../utils/offline-verify';
@@ -17,19 +18,21 @@ const deviceId = ref(localStorage.getItem('vl_deviceId') || '');
 const offlineMode = ref(false);
 const offlinePkg = ref<OfflinePackage | null>(null);
 const pendingCount = ref(0);
+const storageMode = ref('localstorage');
 const appointment = computed(() => result.value?.appointment || null);
 let scanner: Html5Qrcode | null = null;
 let lastAt = 0;
 let audioCtx: any = null;
 let clearTimer: any = null;
 
-function refreshOfflineState() {
-  offlinePkg.value = loadPackage(deviceId.value);
-  pendingCount.value = loadQueue(deviceId.value).length;
+async function refreshOfflineState() {
+  offlinePkg.value = await loadPackage(deviceId.value);
+  pendingCount.value = (await loadQueue(deviceId.value)).length;
+  storageMode.value = offlineStorageMode();
 }
 function onDeviceChange() {
   if (deviceId.value) localStorage.setItem('vl_deviceId', deviceId.value);
-  refreshOfflineState();
+  void refreshOfflineState();
 }
 async function loadDevices() {
   try {
@@ -38,7 +41,7 @@ async function loadDevices() {
       deviceId.value = devices.value[0]?.id || '';
     }
     if (deviceId.value) localStorage.setItem('vl_deviceId', deviceId.value);
-    refreshOfflineState();
+    await refreshOfflineState();
     if (!devices.value.length) err.value = '未获取到本校核验设备，请先用管理员/门岗账号登录';
     await syncOffline(true);
   } catch (e: any) {
@@ -51,15 +54,15 @@ async function loadDevices() {
 async function syncOffline(silent = false) {
   if (!deviceId.value) return;
   try {
-    const queue = loadQueue(deviceId.value);
+    const queue = await loadQueue(deviceId.value);
     if (queue.length) {
       const up = await api.post('/device/offline-upload', { deviceId: deviceId.value, logs: queue });
-      clearQueue(deviceId.value);
+      await clearQueue(deviceId.value);
       if (!silent) info.value = `已补传 ${up.accepted} 条离线核验记录` + (up.conflicts?.length ? `，冲突 ${up.conflicts.length} 条：${up.conflicts.map((c: any) => c.code).join(',')}` : '');
     }
     const pkg = await api.post('/device/offline-sync', { deviceId: deviceId.value });
-    savePackage(deviceId.value, pkg);
-    refreshOfflineState();
+    await savePackage(deviceId.value, pkg);
+    await refreshOfflineState();
     if (!silent) info.value = `离线包已同步：有效离线码 ${pkg.active.length} 条，公钥已更新` + (info.value ? '；' + info.value : '');
   } catch (e: any) {
     if (!silent) err.value = '同步失败：' + e.message;
@@ -97,8 +100,8 @@ async function verifyOfflineFlow(raw: string, method: number) {
         deviceName: devices.value.find((d) => d.id === deviceId.value)?.name || deviceId.value,
       },
     });
-    if (!check.pass) queueLog(deviceId.value, { nonce: p.nonce, result: 'deny', reason: check.reason, clientTime: Date.now(), method });
-    pendingCount.value = loadQueue(deviceId.value).length;
+    if (!check.pass) await queueLog(deviceId.value, { nonce: p.nonce, result: 'deny', reason: check.reason, clientTime: Date.now(), method });
+    pendingCount.value = (await loadQueue(deviceId.value)).length;
   } else {
     showResult({ pass: false, reason: check.reason, appointment: null });
   }
@@ -165,7 +168,12 @@ async function stopScan() {
   if (scanner && scanning.value) { await scanner.stop(); scanning.value = false; }
 }
 function onOnline() { if (pendingCount.value) void syncOffline(); }
-onMounted(() => { loadDevices(); window.addEventListener('online', onOnline); });
+onMounted(async () => {
+  await initOfflineStorage();
+  storageMode.value = offlineStorageMode();
+  loadDevices();
+  window.addEventListener('online', onOnline);
+});
 onUnmounted(() => { stopScan(); window.removeEventListener('online', onOnline); });
 </script>
 
@@ -185,7 +193,7 @@ onUnmounted(() => { stopScan(); window.removeEventListener('online', onOnline); 
         {{ offlineMode ? '离线核验模式（已开启）' : '切换离线核验模式' }}
       </button>
       <button class="mini-btn" @click="syncOffline()">同步离线包 / 补传</button>
-      <span class="pkg-state">有效码 {{ offlinePkg?.active?.length || 0 }} ｜ 待补传 {{ pendingCount }}</span>
+      <span class="pkg-state">有效码 {{ offlinePkg?.active?.length || 0 }} ｜ 待补传 {{ pendingCount }} ｜ 存储 {{ storageMode === 'indexeddb' ? 'IndexedDB' : 'localStorage' }}</span>
       <a href="#/">返回首页</a>
     </div>
     <div v-if="info || err" class="status-bar" :class="{ err: !!err }">{{ err || info }}</div>
