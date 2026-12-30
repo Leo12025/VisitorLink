@@ -3,6 +3,7 @@
  * 覆盖：平台开通/配置租户与租户管理员、员工权限配置、按权限操作、静态码预约闭环、门岗核验预约信息
  */
 const BASE = process.env.BASE || 'http://localhost:3000';
+const crypto = require('crypto');
 let passed = 0;
 const failures = [];
 
@@ -144,6 +145,45 @@ const denied = (r) => r.status >= 400 || (r.code !== undefined && r.code !== 0) 
   check('全部级别通过后邀约待生效', l2.code === 0 && l2.data?.status === 2, JSON.stringify(l2));
   const approverRows = await api('/api/v1/admin/operation-logs', { token: ta });
   check('审批动作写入审计日志', approverRows.code === 0 && approverRows.data?.some((x) => x.action === 'approval.approved'), '');
+
+  // ===== 离线核验闭环（签名离线码 → 预同步 → 本地验签 → 补传核销 → 撤销拦截） =====
+  const off = await api('/api/v1/passes/offline', { method: 'POST', token: vt, body: { invitationId: selfReg.data.id } });
+  check('访客可获取 RSA 签名的离线通行码', off.code === 0 && !!off.data?.token && /^\d{6}$/.test(off.data?.digitalCode) && !!off.data?.publicKey, JSON.stringify({ code: off.code }));
+  const [b64, sig] = String(off.data?.token || '').split('.');
+  const payloadStr = Buffer.from(b64 || '', 'base64url').toString('utf8');
+  let payload = null;
+  try { payload = JSON.parse(payloadStr); } catch {}
+  const signedOk = !!payload && crypto.createVerify('SHA256').update(payloadStr).verify(off.data.publicKey, sig, 'base64url');
+  check('离线码签名可被门岗公钥离线验真', signedOk && payload.nonce === off.data.nonce && payload.code === selfReg.data.code, JSON.stringify({ signedOk, nonce: payload?.nonce }));
+
+  const sync = await api('/api/v1/device/offline-sync', { method: 'POST', token: gt, body: { deviceId: dev.id } });
+  check('门岗预同步离线包（公钥/有效码/撤销与黑名单快照）', sync.code === 0 && sync.data?.publicKey === off.data.publicKey && sync.data?.active?.some((x) => x.nonce === off.data.nonce) && Array.isArray(sync.data?.revokedNonces), JSON.stringify({ code: sync.code, active: sync.data?.active?.length }));
+
+  const up = await api('/api/v1/device/offline-upload', { method: 'POST', token: gt, body: {
+    deviceId: dev.id, logs: [{ nonce: off.data.nonce, result: 'pass', clientTime: Date.now(), method: 1 }],
+  } });
+  check('离线核验日志补传成功并核销凭证', up.code === 0 && up.data?.accepted === 1 && up.data?.conflicts?.length === 0, JSON.stringify(up));
+  const gateLogs = await api('/api/v1/admin/logs', { token: ta });
+  check('离线补传写入通行台账（method=3）', gateLogs.code === 0 && gateLogs.data?.some((l) => l.device_id === dev.id && l.method === 3 && l.result === 1), '');
+
+  const dup = await api('/api/v1/device/offline-upload', { method: 'POST', token: gt, body: {
+    deviceId: dev.id, logs: [{ nonce: off.data.nonce, result: 'pass', clientTime: Date.now(), method: 1 }],
+  } });
+  check('重复补传被识别为已核销冲突', dup.code === 0 && dup.data?.conflicts?.some((c) => c.code === 'already_used'), JSON.stringify(dup));
+
+  const normalInv = await api('/api/v1/invitations', { method: 'POST', token: st, body: {
+    visitorName: '离线撤销访客', visitorPhone: '134' + String(Date.now()).slice(-8), reason: 'offline-revoke',
+    needApproval: false, visitorCount: 1,
+    startTime: new Date(Date.now() - 60000).toISOString(), endTime: new Date(Date.now() + 3600000).toISOString(),
+  } });
+  const off2 = await api('/api/v1/passes/offline', { method: 'POST', token: st, body: { invitationId: normalInv.data?.id } });
+  const cancel = await api(`/api/v1/invitations/${normalInv.data?.id}/cancel`, { method: 'POST', token: st, body: {} });
+  const up2 = await api('/api/v1/device/offline-upload', { method: 'POST', token: gt, body: {
+    deviceId: dev.id, logs: [{ nonce: off2.data?.nonce, result: 'pass', clientTime: Date.now(), method: 2 }],
+  } });
+  check('邀约取消后离线码补传被拦截（revoked）', off2.code === 0 && cancel.code === 0 && up2.data?.conflicts?.some((c) => c.code === 'revoked'), JSON.stringify(up2));
+  const offSpecial = await api('/api/v1/passes/offline', { method: 'POST', token: st, body: { invitationId: special.data.id } });
+  check('特殊申请不支持离线码（强制联网核验）', denied(offSpecial), JSON.stringify(offSpecial));
 
   console.log(`\n五项验收回归：${passed} 通过 / ${failures.length} 失败`);
   if (failures.length) { console.error('失败项：', failures.join('；')); process.exit(1); }
