@@ -37,11 +37,13 @@ npm install
 npm run db:init      # 一键建库建表 + 种子数据（种子仅全新环境执行一次）
 npm run dev          # 一键同时启动 API(3000)、管理台(5173)、H5(5174)，Ctrl+C 全部停止
 npm run build        # 一键构建 server / admin / h5
-npm run test         # 一键执行四套回归（需先启动 API）
+npm run test         # 一键执行五套回归（前四套需先启动 API）
 npm run check        # 一键 build + test
 ```
 
 也可单独运行：`npm run db:migrate`、`npm run db:seed`、`npm run dev:server`、`npm run dev:admin`、`npm run dev:h5`、`npm run build:server / build:admin / build:h5`，或直接 `node scripts/cli.js dev|build|test|db|check`。
+
+`scripts/cli.js` 直接调用当前 Node 安装目录下的 `npm-cli.js` 并在各 workspace 内执行，不依赖 Windows 全局 `npm.cmd`。若终端本身报 `Cannot find module ...\AppData\Roaming\npm\node_modules\npm\bin\npm-cli.js`，说明该终端的全局 npm 前缀指向了不存在的目录；可执行 `node scripts/cli.js dev|build` 绕过，或运行 `"C:\Program Files\nodejs\node.exe" "C:\Program Files\nodejs\node_modules\npm\bin\npm-cli.js" config set prefix "C:\Program Files\nodejs"` 后重开终端。
 
 数据库文件只有 `database/init.sql`（最终结构，可重复执行）与 `database/seed.sql`（本地演示数据，仅执行一次）。两个文件均声明 `SET NAMES utf8mb4`，应用连接池也固定使用 `utf8mb4`。
 
