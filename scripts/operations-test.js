@@ -1,7 +1,8 @@
 /** 访客通 v3.0 第三阶段运营与开放接口回归：node scripts/operations-test.js */
 const crypto = require('crypto');
 const mysql = require('mysql2/promise');
-const BASE = process.env.BASE || 'http://localhost:3000/api/v1';
+const ROOT = (process.env.BASE || 'http://localhost:3000').replace(/\/+$/, '');
+const BASE = ROOT.endsWith('/api/v1') ? ROOT : `${ROOT}/api/v1`;
 
 async function raw(path, { method = 'GET', token, body, headers = {} } = {}) {
   const res = await fetch(BASE + path, {

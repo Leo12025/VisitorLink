@@ -41,6 +41,20 @@ npm run test         # 一键执行五套回归（前四套需先启动 API）
 npm run check        # 一键 build + test
 ```
 
+端口可通过环境变量修改，前端 `/api` 代理与测试目标会同步跟随 `PORT`：
+
+```bash
+PORT=3100 ADMIN_PORT=5273 H5_PORT=5274 npm run dev
+```
+
+| 变量 | 用途 | 默认值 |
+| --- | --- | --- |
+| `PORT` | API 服务端口（同时决定前端代理目标与测试 `BASE` 默认值） | `3000` |
+| `ADMIN_PORT` | 管理台开发端口 | `5173` |
+| `H5_PORT` | H5 开发端口 | `5174` |
+
+单独启动时同样生效，例如 `PORT=3100 npm run dev:server`、`PORT=3100 ADMIN_PORT=5273 npm run dev:admin`、`PORT=3100 H5_PORT=5274 npm run dev:h5`。测试脚本也可用 `BASE=http://localhost:3100 npm run test` 指定目标地址。
+
 也可单独运行：`npm run db:migrate`、`npm run db:seed`、`npm run dev:server`、`npm run dev:admin`、`npm run dev:h5`、`npm run build:server / build:admin / build:h5`，或直接 `node scripts/cli.js dev|build|test|db|check`。
 
 `scripts/cli.js` 直接调用当前 Node 安装目录下的 `npm-cli.js` 并在各 workspace 内执行，不依赖 Windows 全局 `npm.cmd`。若终端本身报 `Cannot find module ...\AppData\Roaming\npm\node_modules\npm\bin\npm-cli.js`，说明该终端的全局 npm 前缀指向了不存在的目录；可执行 `node scripts/cli.js dev|build` 绕过，或运行 `"C:\Program Files\nodejs\node.exe" "C:\Program Files\nodejs\node_modules\npm\bin\npm-cli.js" config set prefix "C:\Program Files\nodejs"` 后重开终端。
